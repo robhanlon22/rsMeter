@@ -3,7 +3,7 @@ members = ["meter", "editor", "app", "clap", "vst3", "au", "auv3", "xtask", "val
 resolver = "3"
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"
@@ -29,7 +29,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "NSBundle", "NSString", "NSGeometry", "NSObject", "NSURL",
 ] }
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
-    "std", "AUComponent", "AudioComponent", "AudioUnitProperties", "AUCocoaUIView",
+    "std", "AUComponent", "AudioComponent", "AudioUnitProperties",
     "objc2-core-audio-types", "objc2-core-foundation",
 ] }
 objc2-core-audio-types = { version = "0.3", default-features = false, features = ["CoreAudioBaseTypes"] }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Fixed a missing AUv2 editor when the host looks up the view factory through the component bundle. In Ableton Live, clicking the wrench could open no window.
+- The score, audio path, saved settings and plug-in IDs are unchanged.
+
 ## 0.3.0
 
 - Reduced the work per stereo sample and sped up rebuilding the score when you reopen the editor. Scores and measurements match 0.2.0.

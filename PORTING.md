@@ -124,6 +124,13 @@ The identities follow the rsAirwindows namespace. The two Audio Units have
 distinct subtypes so a host can list both. There are no parameters that
 affect sound.
 
+AUv2 hosts can ask the component's `NSBundle` for the class named by
+`kAudioUnitProperty_CocoaUI`. A class registered at runtime was visible
+to a global lookup but absent from that bundle. The small [Objective-C
+factory](au/src/factory.m) gives the class a home in the component
+executable. Its only job is to return a new [Rust view](au/src/view.rs)
+for the requested unit. All drawing and interaction stay in GPUI.
+
 ## Unsafe boundaries
 
 The meter and GPUI editor crates forbid unsafe Rust. The standalone input
@@ -132,14 +139,14 @@ decoder do too. The native adapters borrow the host's buffers for one
 callback. Only samples and slices reach the analyzer. No borrowed host
 buffer enters the measurement history or reaches the editor.
 
-The 0.3.0 sources contain 100 explicit production `unsafe { … }` blocks
+The 0.3.1 sources contain 99 explicit production `unsafe { … }` blocks
 across all platforms. This counts each block once, including conditional
 code. It excludes declarations, generated code, dependencies and 63 blocks
 in tests, examples, benchmarks and the validation host.
 
 | Boundary | Blocks | What to review |
 | --- | ---: | --- |
-| [AUv2](au/src) | 32 | [Property storage and callbacks](au/src/properties.rs), [buffer lists](au/src/render.rs), transport and the Cocoa view |
+| [AUv2](au/src) | 31 | [Property storage and callbacks](au/src/properties.rs), [buffer lists](au/src/render.rs), transport and the [Cocoa view](au/src/view.rs) |
 | [AUv3](auv3/src) | 35 | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) |
 | [VST3](vst3/src) | 32 | COM callbacks, host streams, parent windows and [channel planes](vst3/src/audio/planes.rs) |
 | [Linux startup](app/src/main.rs) | 1 | Select the X11 graphics driver before the standalone app starts threads |
@@ -192,8 +199,11 @@ On Linux use `xvfb-run -a -s "-screen 0 1280x800x24"` before the command
 for a virtual X11 display. The X11 tests check visible pixels and updates
 after processing as well as attachment, resize and reopening.
 
-On macOS, AUv2 registration is local to the validation process. Run these
-extra tests in a graphical session for the editor and AUv3 controller.
+On macOS, AUv2 registration is local to the validation process. Even the
+headless check resolves the advertised factory through `NSBundle.classNamed`.
+The GUI check creates two views from that class and verifies the Metal
+surface before and after resize. Run these extra tests in a graphical
+session for the editor and AUv3 controller.
 
 ```sh
 cargo run --locked -p rs-meter-editor --example host

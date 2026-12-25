@@ -4526,14 +4526,14 @@ dependencies = [
 
 [[package]]
 name = "rs-meter"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "allocation-counter",
 ]
 
 [[package]]
 name = "rs-meter-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "cpal",
@@ -4546,11 +4546,11 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-au"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "allocation-counter",
  "atomic_refcell",
- "libc",
+ "cc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-audio-toolbox",
@@ -4564,7 +4564,7 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-auv3"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "allocation-counter",
  "anyhow",
@@ -4585,7 +4585,7 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-clap"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "allocation-counter",
  "clack-extensions",
@@ -4598,7 +4598,7 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-editor"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "airwindows-gpui",
  "anyhow",
@@ -4612,7 +4612,7 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-validation"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "clack-extensions",
@@ -4633,7 +4633,7 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-vst3"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "allocation-counter",
  "atomic_refcell",
@@ -6700,7 +6700,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "rs-meter",
