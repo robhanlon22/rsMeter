@@ -5,7 +5,7 @@ description: Audit or port changes from Chris Johnson’s airwindows/Meter to rs
 
 # Sync Airwindows Meter
 
-Use the [Rust port workflow](https://github.com/morganlinton/BeautifulRust/blob/355776404b0a115df476401f86e3cbe2bc9cd15d/skills/rust-port/SKILL.md). Characterize observable behavior first, then port it and compare identical inputs. Run commands from the rsMeter root. The upstream is [airwindows/Meter](https://github.com/airwindows/Meter). The rsAirwindows dependency supplies the native GPUI window only.
+Use the [Rust port workflow](https://github.com/morganlinton/BeautifulRust/blob/355776404b0a115df476401f86e3cbe2bc9cd15d/skills/rust-port/SKILL.md). Characterize observable behavior first, then port it and compare identical inputs. Run commands from the rsMeter root. The upstream is [airwindows/Meter](https://github.com/airwindows/Meter). The pinned rsAirwindows crates supply native window and plug-in infrastructure, validation helpers, packaging and release tooling. The analyzer and score live in rsMeter.
 
 ## Inventory
 
@@ -30,7 +30,7 @@ Start a clean, dedicated branch from the fork’s latest `origin/main`. Recheck 
 
 For a full sync, preserve Chris’s commits with `git merge --no-ff --no-commit -s ours "$candidate"` on the clean branch. This records the original ancestry while retaining the Rust tree. Inspect the index and parents, then commit the merge. Check that `HEAD^2` is the captured candidate. Carry over applicable license and documentation updates in the follow-up commit. Keep JUCE, CMake, original binaries and submodules out of the product.
 
-For a **partial backport**, inspect only the requested changes, record the source SHAs and any remaining delta, and leave the full-sync pin, history merge and release version alone. A selected change can require its own test vector or correction. Keep the full reference reproducible.
+For a **partial backport**, inspect only the requested changes, record the source SHAs and any remaining delta, and leave the full-sync pin and history merge alone. A selected change can require its own test vector or correction. Keep the full reference reproducible.
 
 ## Map and test each difference
 
@@ -41,8 +41,8 @@ For a **partial backport**, inspect only the requested changes, record the sourc
 
 ## Verify and finish
 
-Once the entire upstream range is accounted for, update `REV` and the source links in PORTING.md together. Regenerate with `python3 -B validation/reference.py` and inspect the CSV diff. Update [the manual](../../../site/src/pages/index.astro), README, install instructions and changelog for observable changes. For a full release sync, use the requested version or the next minor version in the workspace and INSTALL.txt, refresh Cargo.lock and check bundle versions. Keep the Rust changes, pin, documentation and release bump together after the ancestry merge.
+Once the entire upstream range is accounted for, update `REV` and the source links in PORTING.md together. Regenerate with `python3 -B validation/reference.py` and inspect the CSV diff. Update the README, install instructions and changelog for observable changes and coordinate any changes to the [unified guide](https://robhanlon22.github.io/rsAirwindows/meter/) in rsAirwindows. Keep the Rust changes, pin and documentation together after the ancestry merge. Leave the workspace at `0.0.0` and INSTALL.txt at `rsMeter 0`. Rehearse the committed [numbered build](../../../CONTRIBUTING.md#numbered-builds) with `cargo xtask release`.
 
 Use [the contributor checks](../../../CONTRIBUTING.md) for lint, tests, package verification and CI. The Linux comparison runs the original source and the checked-in fixture through the same Rust assertions. Report exact revisions, changed behavior, intentional differences and anything unverified.
 
-When publishing a full sync is requested, use one PR and a **regular merge commit** after the required checks pass. A squash would discard the upstream parent needed by future checkouts. Verify `git merge-base --is-ancestor "$candidate" origin/main` after fetching the merged branch. Tagging, publishing a release and replacing installed plug-ins are separate actions. When installation is requested, replace only the verified rsMeter bundles in [INSTALL.txt](../../../INSTALL.txt), keep the AUv3 inside the app and leave Chris’s Meter and other plug-ins untouched.
+When publishing a full sync is requested, use one PR and a **regular merge commit** after the required checks pass. A squash would discard the upstream parent needed by future checkouts. Verify `git merge-base --is-ancestor "$candidate" origin/main` after fetching the merged branch. CI creates the numbered tag and immutable source release after the main checks pass. Installation is a separate action. When installation is requested, replace only the verified rsMeter bundles in [INSTALL.txt](../../../INSTALL.txt), keep the AUv3 inside the app and leave Chris’s Meter and other plug-ins untouched.

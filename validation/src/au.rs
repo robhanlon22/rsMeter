@@ -52,12 +52,13 @@ impl Unit {
             componentFlags: 0,
             componentFlagsMask: 0,
         };
+        let version = u32::from(crate::BUILD.parse::<u16>()?) << 16;
         // SAFETY: Core Audio copies the description and retains the factory.
         let component = unsafe {
             au::AudioComponentRegister(
                 NonNull::from(&mut description),
                 &CFString::from_str("rsAirwindows: rsMeter"),
-                rs_meter::AU_VERSION,
+                version,
                 Some(factory),
             )
         };
@@ -131,6 +132,10 @@ impl Unit {
             mBitsPerChannel: width * 8,
             mReserved: 0,
         };
+        let mono = AudioStreamBasicDescription {
+            mChannelsPerFrame: 1,
+            ..format
+        };
         let mut list = List {
             count: 2,
             buffers: samples.each_mut().map(|c| AudioBuffer {
@@ -147,6 +152,11 @@ impl Unit {
         // matching input/output descriptions. Only the audio unit borrows them here.
         unsafe {
             for scope in [au::kAudioUnitScope_Input, au::kAudioUnitScope_Output] {
+                ensure!(
+                    self.set(au::kAudioUnitProperty_StreamFormat, scope, &mono)
+                        .is_err(),
+                    "rsMeter accepted a mono bus"
+                );
                 self.set(au::kAudioUnitProperty_StreamFormat, scope, &format)?;
             }
             ok(au::AudioUnitInitialize(self.0), "initialize")?;
@@ -194,7 +204,7 @@ impl Unit {
     }
 
     fn view(&self, class: &AnyClass) -> Result<()> {
-        let parent = crate::mac::Window::new()?;
+        let parent = crate::editor_parent()?;
         // SAFETY: The registered class implements AUCocoaUIBase and returns a
         // retained NSObject from new. The unit remains live for every view.
         let factory: Retained<NSObject> = unsafe { msg_send![class, new] };
@@ -205,7 +215,7 @@ impl Unit {
                 unsafe { msg_send![&*factory, uiViewForAudioUnit: self.0, withSize: wanted] };
             let view = view.context("AU did not create a view")?;
             view.setFrameSize(wanted);
-            parent.parent.addSubview(&view);
+            parent.parent().addSubview(&view);
             parent.verify(&view)?;
             parent.resize(480., 315.);
             parent.verify(&view)?;

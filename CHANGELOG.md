@@ -1,5 +1,11 @@
 # Changelog
 
+## Numbered releases
+
+- Each [release](https://github.com/robhanlon22/rsMeter/releases) has a numbered source archive. Build from `rsMeter-N.tar.gz` to see the same number in the app and plug-ins.
+- The [rsMeter guide](https://robhanlon22.github.io/rsAirwindows/meter/) is now part of the rsAirwindows manual. The [Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/) stays with rsMeter.
+- Shared native code now handles editor attachment, the VST3 factory and AUv2 host callbacks. The analyzer, score, plug-in IDs and zero-latency stereo pass-through are unchanged.
+
 ## 0.3.1
 
 - Fixed a missing AUv2 editor when the host looks up the view factory through the component bundle. In Ableton Live, clicking the wrench could open no window.

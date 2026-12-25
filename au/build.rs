@@ -10,6 +10,8 @@ fn main() {
     // linker keeps it without force-loading any other Objective-C archives.
     let objects = cc::Build::new()
         .file("src/factory.m")
+        // Use the SDK's opaque AudioUnit pointer, matching objc2-audio-toolbox.
+        .define("AUDIOCOMPONENT_NOCARBONINSTANCES", "1")
         .flag("-fobjc-arc")
         .compile_intermediates();
     for object in objects {

@@ -86,7 +86,9 @@ Hold freezes analysis, including the partial window. Reset clears completed
 measurements and the transport override, leaving the current audio window
 and followers intact. A host reset or sample-rate change also resets the
 analyzer. With no usable transport the meter runs freely. CLAP transport
-events can change that behavior in the middle of a block.
+events can change that behavior in the middle of a block. AUv2 accepts
+host callback records through either complete transport function pointer.
+Each registration replaces the entire record and clears omitted callbacks.
 
 - The measurement tap treats non-finite samples as zero, bounds extreme
   inputs to ±1,000,000 and clears vanishing filter state. Host samples
@@ -128,8 +130,10 @@ AUv2 hosts can ask the component's `NSBundle` for the class named by
 `kAudioUnitProperty_CocoaUI`. A class registered at runtime was visible
 to a global lookup but absent from that bundle. The small [Objective-C
 factory](au/src/factory.m) gives the class a home in the component
-executable. Its only job is to return a new [Rust view](au/src/view.rs)
-for the requested unit. All drawing and interaction stay in GPUI.
+executable. The [build](au/build.rs) selects the SDK's opaque AudioUnit
+type so Objective-C and Rust agree on the view method's parameter type.
+The factory returns a new [Rust view](au/src/view.rs) for the requested
+unit. All drawing and interaction stay in GPUI.
 
 ## Unsafe boundaries
 
@@ -139,23 +143,26 @@ decoder do too. The native adapters borrow the host's buffers for one
 callback. Only samples and slices reach the analyzer. No borrowed host
 buffer enters the measurement history or reaches the editor.
 
-The 0.3.1 sources contain 99 explicit production `unsafe { … }` blocks
-across all platforms. This counts each block once, including conditional
-code. It excludes declarations, generated code, dependencies and 63 blocks
-in tests, examples, benchmarks and the validation host.
+The [workspace manifest](Cargo.toml) pins the shared code to a single
+[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) revision.
+Review both sides of each host boundary when changing that pin.
 
-| Boundary | Blocks | What to review |
-| --- | ---: | --- |
-| [AUv2](au/src) | 31 | [Property storage and callbacks](au/src/properties.rs), [buffer lists](au/src/render.rs), transport and the [Cocoa view](au/src/view.rs) |
-| [AUv3](auv3/src) | 35 | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) |
-| [VST3](vst3/src) | 32 | COM callbacks, host streams, parent windows and [channel planes](vst3/src/audio/planes.rs) |
-| [Linux startup](app/src/main.rs) | 1 | Select the X11 graphics driver before the standalone app starts threads |
+| Boundary | Meter owns | Shared code to review |
+| --- | --- | --- |
+| [CLAP](clap/src) | [Stereo audio](clap/src/audio.rs), editor sizing, host track color and state | Native API selection and editor attachment in `airwindows-clap-core` |
+| [AUv2](au/src) | [Property storage](au/src/properties.rs), [stereo loans and render cache](au/src/render.rs), transport and the [Cocoa view](au/src/view.rs) | Listener lifetimes, stream descriptions, source pulls, buffer headers and timestamps in `airwindows-au-core` |
+| [AUv3](auv3/src) | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) | Planar float descriptions in `airwindows-au-core`, GPUI window bridge and bundle metadata |
+| [VST3](vst3/src) | COM callbacks, host streams, editor sizing and [channel planes](vst3/src/audio/planes.rs) | Single-component factory, loader exports and native parent handles in `airwindows-vst3-core` |
+| [Linux startup](app/src/main.rs) | Select the X11 graphics driver before the standalone app starts threads | Native plug-in windows follow their host's event loop |
 
 Review the contracts on unsafe declarations as well. In particular, the
 AUv3 transport block can cross threads only because the host supplies it
 for rendering. The engine takes an exclusive borrow before calling it.
 The host must keep its pointers valid for the agreed sizes and lifetimes.
 Null, alignment and length checks alone cannot establish that guarantee.
+AUv2 finishes writing the pass-through output before calling the host
+for transport. This releases the buffer headers first. The analyzer uses
+the private copy of both input channels.
 
 ## Verification
 
@@ -166,7 +173,7 @@ cargo test --locked --workspace --all-features
 cargo test --locked --release --workspace --all-features
 cargo doc --locked --workspace --no-deps
 cargo xtask package
-cargo run --locked -p rs-meter-validation -- --gui
+cargo xtask verify --gui
 ```
 
 The [reference test](meter/tests/reference.rs) checks 322 recorded windows
@@ -193,8 +200,13 @@ that file and the checked-in CSV. This allows for small platform differences
 in display rounding while requiring identical analyzer bits. The Windows
 task and a direct `cargo test` use the checked-in fixture alone.
 
-The [native host](validation/src/main.rs) loads this checkout’s release
-artifacts from `dist/`. Omit `--gui` for a headless audio and state check.
+The [native host](validation/src/main.rs) checks the packaged app's
+`--version` output and loads the plug-ins from `dist/` to check their
+identities, versions, state and audio. It defines the expected IDs
+independently and links no rsMeter product code. It uses
+`airwindows-host-kit` for native windows, module loading and Mac bundle
+checks, including all five property lists and the AUv3 extension.
+Omit `--gui` for a headless audio and state check.
 On Linux use `xvfb-run -a -s "-screen 0 1280x800x24"` before the command
 for a virtual X11 display. The X11 tests check visible pixels and updates
 after processing as well as attachment, resize and reopening.
@@ -217,6 +229,19 @@ uses the controller and AudioToolbox render block in process. It checks
 the stereo declaration, default preset, buffer ownership, crossed input
 planes, resource reallocation, bypass and the seven rates. Append `-- --headless` to
 skip the window. These tests require neither a DAW nor a physical input.
+
+For independent checks of a fresh Mac package, run
+[clap-validator](https://github.com/free-audio/clap-validator) and
+[pluginval](https://github.com/Tracktion/pluginval) directly on the bundles.
+
+```sh
+clap-validator validate "$PWD/dist/rsMeter.clap"
+pluginval --strictness-level 10 --validate "$PWD/dist/rsMeter.vst3"
+```
+
+clap-validator 0.4.1 skips checks for optional features that rsMeter
+doesn't expose, including parameters, note ports, preset discovery and
+configurable audio ports. The native host checks the fixed stereo layout.
 
 For a separate out-of-process check, launch the packaged Mac app and use
 `pluginkit -m -i com.github.robhanlon22.rsMeter.app.auv3 -v` to check that

@@ -1,14 +1,14 @@
 //! Dynamically load the VST3 binary and instantiate the component as a DAW does.
-mod module;
-use crate::{N, RATES, samples};
+use crate::{BUILD, N, NAME, RATES, VENDOR, samples};
+use airwindows_host_kit::Module;
 use anyhow::{Context, Result, ensure};
 use std::{ffi::CStr, mem::MaybeUninit, path::Path, ptr::null_mut};
 use vst3::Steinberg::int32;
 use vst3::{
     ComPtr, Interface,
     Steinberg::{
-        IPlugViewTrait, IPluginBaseTrait, IPluginFactory, IPluginFactory2, IPluginFactory2Trait,
-        IPluginFactoryTrait, PClassInfo, PClassInfo2, ViewRect,
+        IPlugViewTrait, IPluginBaseTrait, IPluginFactory2, IPluginFactory2Trait,
+        IPluginFactoryTrait, PClassInfo, PClassInfo2, PFactoryInfo, ViewRect,
         Vst::{
             AudioBusBuffers, AudioBusBuffers__type0, IAudioProcessor, IAudioProcessorTrait,
             IComponent, IComponentTrait, IEditController, IEditControllerTrait, ProcessData,
@@ -16,22 +16,30 @@ use vst3::{
             SymbolicSampleSizes_::{kSample32, kSample64},
             ViewType,
         },
-        kResultOk,
+        kInvalidArgument, kNoInterface, kResultFalse, kResultOk,
     },
 };
 
 pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
-    let module = module::Module::load(path)?;
-    let factory = &module.factory;
+    // SAFETY: Only load this workspace's trusted VST3. Drop every queried
+    // interface before closing the module, including on error returns.
+    let module = unsafe { Module::load(path) }?;
+    let factory = module.factory();
     let mut info = MaybeUninit::<PClassInfo>::uninit();
     // SAFETY: The trusted module is loaded and the factory and its outputs
     // remain alive until every dependent view and component is released.
     unsafe {
+        let mut vendor = MaybeUninit::<PFactoryInfo>::uninit();
+        ensure!(factory.getFactoryInfo(vendor.as_mut_ptr()) == kResultOk);
+        let vendor = vendor.assume_init();
+        ensure!(CStr::from_ptr(vendor.vendor.as_ptr()).to_str()? == VENDOR);
+        ensure!(CStr::from_ptr(vendor.url.as_ptr()).to_str()? == env!("CARGO_PKG_REPOSITORY"));
         ensure!(factory.countClasses() == 1);
+        ensure!(factory.getClassInfo(1, info.as_mut_ptr()) == kInvalidArgument);
         ensure!(factory.getClassInfo(0, info.as_mut_ptr()) == kResultOk);
         let info = info.assume_init();
         ensure!(info.cid == vst3::uid(0x72734157, 0x70726f63, 0xa5aeaad8, 0x38fe962c));
-        ensure!(CStr::from_ptr(info.name.as_ptr()).to_str()? == rs_meter::NAME);
+        ensure!(CStr::from_ptr(info.name.as_ptr()).to_str()? == NAME);
         let factory2 = factory
             .cast::<IPluginFactory2>()
             .context("missing factory version 2")?;
@@ -39,8 +47,22 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         ensure!(factory2.getClassInfo2(0, detail.as_mut_ptr()) == kResultOk);
         let detail = detail.assume_init();
         ensure!(detail.cid == info.cid);
-        ensure!(CStr::from_ptr(detail.version.as_ptr()).to_str()? == env!("CARGO_PKG_VERSION"));
-        let mut raw = null_mut();
+        ensure!(CStr::from_ptr(detail.category.as_ptr()).to_bytes() == b"Audio Module Class");
+        ensure!(CStr::from_ptr(detail.subCategories.as_ptr()).to_bytes() == b"Fx|Analyzer");
+        ensure!(CStr::from_ptr(detail.vendor.as_ptr()).to_str()? == VENDOR);
+        ensure!(CStr::from_ptr(detail.version.as_ptr()).to_str()? == BUILD);
+        // Meter exposes its controller only through the processor's COM object.
+        // A separate rsAWctrl class would change discovery and session identity.
+        let controller_id = vst3::uid(0x72734157, 0x6374726c, 0xa5aeaad8, 0x38fe962c);
+        let mut raw = std::ptr::dangling_mut();
+        ensure!(
+            factory.createInstance(
+                controller_id.as_ptr(),
+                IEditController::IID.as_ptr().cast(),
+                &mut raw
+            ) == kNoInterface
+                && raw.is_null()
+        );
         ensure!(
             factory.createInstance(info.cid.as_ptr(), IComponent::IID.as_ptr().cast(), &mut raw)
                 == kResultOk
@@ -62,6 +84,8 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         }
         let view = ComPtr::from_raw(controller.createView(ViewType::kEditor))
             .context("missing VST3 view")?;
+        ensure!(view.isPlatformTypeSupported(crate::Window::PLATFORM) == kResultOk);
+        ensure!(view.isPlatformTypeSupported(c"UnknownView".as_ptr()) == kResultFalse);
         ensure!(view.canResize() == kResultOk);
         let mut rect = ViewRect {
             left: 0,
@@ -73,15 +97,15 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         ensure!(view.onSize(&mut rect) == kResultOk);
         ensure!(view.getSize(&mut rect) == kResultOk && rect.right == 640 && rect.bottom == 360);
         if gui {
-            let parent = crate::Window::new()?;
+            let parent = crate::editor_parent()?;
             for rate in [44100., 192000.] {
                 ensure!(view.attached(parent.ptr(), crate::Window::PLATFORM) == kResultOk);
                 parent.verify_child()?;
                 #[cfg(target_os = "linux")]
-                let before = parent.plot()?;
+                let before = parent.plot(crate::PLOT)?;
                 process(&component, &processor, rate, false)?;
                 #[cfg(target_os = "linux")]
-                parent.verify_update(&before)?;
+                parent.verify_update(crate::PLOT, &before)?;
                 ensure!(view.removed() == kResultOk);
                 parent.detached()?;
             }

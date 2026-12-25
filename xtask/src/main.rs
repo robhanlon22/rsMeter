@@ -3,13 +3,10 @@
 #[cfg(target_os = "macos")]
 mod macos;
 
+use airwindows_packaging::{archive, copy, notices};
 use anyhow::{Context, Result, bail, ensure};
 use rs_meter::NAME;
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{env, fs, path::Path, process::Command};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -66,7 +63,9 @@ fn cargo() -> Command {
 const USAGE: &str = "cargo xtask check [--format]
 cargo xtask test
 cargo xtask package [all|app|clap|vst3|au] [--debug]
-cargo xtask verify [--gui]";
+cargo xtask verify [--debug] [--gui]
+cargo xtask archive
+cargo xtask release [--stamp|--publish]";
 
 fn main() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -100,8 +99,19 @@ fn main() -> Result<()> {
             ]))
         }
         Some("test") if args.is_empty() => test(root),
+        Some("release") => Ok(airwindows_build::Release::parse(&args)?.run(NAME)?),
         Some("package") => package(root, args),
-        Some("verify") if args.is_empty() || args == ["--gui"] => run(cargo()
+        Some("archive") if args.is_empty() => {
+            let zip = archive::desktop(
+                &root.join("dist"),
+                NAME,
+                env!("CARGO_PKG_VERSION_MAJOR"),
+                false,
+            )?;
+            println!("{}", zip.display());
+            Ok(())
+        }
+        Some("verify") => run(cargo()
             .args(["run", "--locked", "-p", "rs-meter-validation", "--"])
             .args(args)),
         _ => bail!("{USAGE}"),
@@ -174,58 +184,39 @@ fn package(root: &Path, args: Vec<String>) -> Result<()> {
     for format in selected {
         let file = target.join(format.binary());
         #[cfg(target_os = "macos")]
-        let artifact = macos::bundle(&file, &dist, format)?;
+        let artifact = macos::PRODUCT.bundle(root, &file, &dist, format.id())?;
         #[cfg(not(target_os = "macos"))]
         let artifact = portable(&file, &dist, format)?;
         println!("{}", artifact.display());
     }
     copy(&root.join("INSTALL.txt"), dist.join("INSTALL.txt"))?;
-    notices(&dist)
-}
-
-fn notices(dest: &Path) -> Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for name in ["LICENSE", "THIRD_PARTY.md", "DEPENDENCIES.txt"] {
-        copy(&root.join(name), dest.join(name))?;
-    }
-    Ok(())
-}
-
-fn copy(source: &Path, path: PathBuf) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    ensure!(
-        !path.is_symlink(),
-        "refusing to replace a symlink at {}",
-        path.display()
-    );
-    fs::copy(source, &path)
-        .with_context(|| format!("copying {} to {}", source.display(), path.display()))?;
+    notices(root, &dist)?;
     Ok(())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn portable(file: &Path, dist: &Path, format: Format) -> Result<PathBuf> {
+fn portable(file: &Path, dist: &Path, format: Format) -> Result<std::path::PathBuf> {
     let target = match format {
         Format::App => dist.join(format.binary()),
         Format::Clap => dist.join(format!("{NAME}.clap")),
-        Format::Vst3 => {
-            let arch = match env::consts::ARCH {
-                "aarch64" if cfg!(windows) => "arm64",
-                "arm64ec" if cfg!(windows) => "arm64ec",
-                "aarch64" => "aarch64",
-                "x86_64" => "x86_64",
-                other => bail!("unsupported VST3 architecture {other}"),
-            };
-            let (system, ext) = if cfg!(windows) {
-                ("win", "vst3")
-            } else {
-                ("linux", "so")
-            };
-            dist.join(format!("{NAME}.vst3/Contents/{arch}-{system}/{NAME}.{ext}"))
-        }
+        Format::Vst3 => dist.join(airwindows_packaging::vst3_path(NAME)?),
     };
-    copy(file, target.clone())?;
+    copy(file, &target)?;
     Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspace_and_install_guide_use_the_same_release_number() {
+        let number = env!("CARGO_PKG_VERSION_MAJOR");
+        assert_eq!(env!("CARGO_PKG_VERSION"), format!("{number}.0.0"));
+        let heading = format!("{NAME} {number}");
+        let underline = "=".repeat(heading.len());
+        let mut lines = include_str!("../../INSTALL.txt").lines();
+        assert_eq!(lines.next(), Some(heading.as_str()));
+        assert_eq!(lines.next(), Some(underline.as_str()));
+    }
 }

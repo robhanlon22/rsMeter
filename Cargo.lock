@@ -134,9 +134,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "airwindows-au-core"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "atomic_refcell",
+ "objc2-audio-toolbox",
+ "objc2-core-audio-types",
+]
+
+[[package]]
+name = "airwindows-build"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
+name = "airwindows-clap-core"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "clack-extensions",
+ "clack-plugin",
+ "raw-window-handle",
+]
+
+[[package]]
 name = "airwindows-gpui"
-version = "0.10.1"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=dba88d27a792139c6d4ce5f5b5e7e67d6556fb9b#dba88d27a792139c6d4ce5f5b5e7e67d6556fb9b"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
 dependencies = [
  "anyhow",
  "baseview",
@@ -150,6 +178,42 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "raw-window-handle",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "airwindows-host-kit"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "anyhow",
+ "clack-extensions",
+ "libloading 0.8.9",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "vst3",
+ "windows-sys 0.101.0",
+ "x11rb",
+]
+
+[[package]]
+name = "airwindows-packaging"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "tempfile",
+ "tiny-skia",
+ "zip",
+]
+
+[[package]]
+name = "airwindows-vst3-core"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+dependencies = [
+ "raw-window-handle",
+ "vst3",
 ]
 
 [[package]]
@@ -599,7 +663,7 @@ dependencies = [
  "windows-core 0.62.2",
  "windows-sys 0.61.2",
  "x11-dl",
- "x11rb 0.13.2",
+ "x11rb",
  "xkbcommon-dl",
 ]
 
@@ -950,6 +1014,15 @@ checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
  "getrandom 0.4.4",
  "tiny-keccak",
+]
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
@@ -2105,7 +2178,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-plasma",
  "wayland-protocols-wlr",
- "x11rb 0.13.2",
+ "x11rb",
  "xkbcommon",
  "zed-scap",
  "zed-xim",
@@ -3280,6 +3353,18 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
 
 [[package]]
 name = "no_std_io2"
@@ -4526,14 +4611,14 @@ dependencies = [
 
 [[package]]
 name = "rs-meter"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
  "allocation-counter",
 ]
 
 [[package]]
 name = "rs-meter-app"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "cpal",
@@ -4546,8 +4631,9 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-au"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-au-core",
  "allocation-counter",
  "atomic_refcell",
  "cc",
@@ -4564,8 +4650,9 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-auv3"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-au-core",
  "allocation-counter",
  "anyhow",
  "atomic_refcell",
@@ -4585,20 +4672,20 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-clap"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-clap-core",
  "allocation-counter",
  "clack-extensions",
  "clack-host",
  "clack-plugin",
- "raw-window-handle",
  "rs-meter",
  "rs-meter-editor",
 ]
 
 [[package]]
 name = "rs-meter-editor"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
  "airwindows-gpui",
  "anyhow",
@@ -4612,8 +4699,9 @@ dependencies = [
 
 [[package]]
 name = "rs-meter-validation"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-host-kit",
  "anyhow",
  "clack-extensions",
  "clack-host",
@@ -4624,17 +4712,14 @@ dependencies = [
  "objc2-core-audio-types",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
- "objc2-quartz-core 0.3.2",
- "rs-meter",
  "vst3",
- "windows-sys 0.101.0",
- "x11rb 0.14.0",
 ]
 
 [[package]]
 name = "rs-meter-vst3"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-vst3-core",
  "allocation-counter",
  "atomic_refcell",
  "raw-window-handle",
@@ -5502,6 +5587,12 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
 ]
+
+[[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
 
 [[package]]
 name = "typenum"
@@ -6610,19 +6701,8 @@ dependencies = [
  "libloading 0.8.9",
  "once_cell",
  "rustix",
- "x11rb-protocol 0.13.2",
+ "x11rb-protocol",
  "xcursor",
-]
-
-[[package]]
-name = "x11rb"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a8885a854a8bfdf87a301e53e41b17c5f8f33639903131338b997b1eb614f44"
-dependencies = [
- "gethostname",
- "rustix",
- "x11rb-protocol 0.14.0",
 ]
 
 [[package]]
@@ -6630,12 +6710,6 @@ name = "x11rb-protocol"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
-
-[[package]]
-name = "x11rb-protocol"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acf4d1bc32aa46eec18caa634ec3cf4c05bfa151f12b93b510b15190f69a1ca8"
 
 [[package]]
 name = "xcb"
@@ -6700,11 +6774,12 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.3.1"
+version = "0.0.0"
 dependencies = [
+ "airwindows-build",
+ "airwindows-packaging",
  "anyhow",
  "rs-meter",
- "tiny-skia",
 ]
 
 [[package]]
@@ -6963,7 +7038,7 @@ dependencies = [
  "ahash",
  "hashbrown 0.14.5",
  "log",
- "x11rb 0.13.2",
+ "x11rb",
  "zed-xim-ctext",
  "zed-xim-parser",
 ]
@@ -7113,6 +7188,25 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "zbus_utils",
+]
+
+[[package]]
+name = "zip"
+version = "9.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.4",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix",
+ "typed-path",
+ "windows-sys 0.101.0",
+ "zeroize",
 ]
 
 [[package]]

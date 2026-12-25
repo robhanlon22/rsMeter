@@ -6,6 +6,7 @@ mod audio;
 #[forbid(unsafe_code)]
 mod gui;
 
+use airwindows_clap_core::Child;
 use audio::Processor;
 use clack_extensions::{
     audio_ports::{
@@ -23,7 +24,7 @@ use clack_plugin::{
     stream::{InputStream, OutputStream},
 };
 use rs_meter::{ID, Meter, NAME, VENDOR};
-use rs_meter_editor::{STATE_SIZE, Session};
+use rs_meter_editor::{Editor, STATE_SIZE, Session};
 use std::{
     cell::{Cell, RefCell},
     io::{Read, Write},
@@ -35,7 +36,7 @@ struct Main<'a> {
     host: RefCell<HostMainThreadHandle<'a>>,
     meter: Cell<Option<Meter>>,
     session: Session,
-    gui: gui::Gui,
+    gui: Child<(), Editor>,
 }
 
 impl<'a> PluginMainThread<'a, ()> for Main<'a> {}
@@ -59,7 +60,7 @@ impl DefaultPluginFactory for RsMeter {
     fn get_descriptor() -> PluginDescriptor {
         PluginDescriptor::new(ID, NAME)
             .with_vendor(VENDOR)
-            .with_version(env!("CARGO_PKG_VERSION"))
+            .with_version(env!("CARGO_PKG_VERSION_MAJOR"))
             .with_url(env!("CARGO_PKG_REPOSITORY"))
             .with_features([features::AUDIO_EFFECT, features::ANALYZER, features::STEREO])
     }
@@ -78,7 +79,7 @@ impl DefaultPluginFactory for RsMeter {
             host: RefCell::new(host),
             meter: Cell::new(Some(meter)),
             session,
-            gui: gui::Gui::default(),
+            gui: Child::default(),
         })
     }
 }

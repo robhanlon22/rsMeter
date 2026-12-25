@@ -1,11 +1,8 @@
 //! GPUI view in the host's native parent. VST3 delivers all view calls on the UI thread.
-use raw_window_handle::{RawWindowHandle, WindowHandle};
+use airwindows_vst3_core::view::{raw_parent, supports_platform};
+use raw_window_handle::WindowHandle;
 use rs_meter_editor::{Editor, EditorSize, Session};
-use std::{
-    cell::RefCell,
-    ffi::{CStr, c_void},
-    ptr,
-};
+use std::{cell::RefCell, ffi::c_void, ptr};
 use vst3::{
     Class, ComPtr, ComWrapper,
     Steinberg::{
@@ -32,28 +29,6 @@ impl Class for View {
     type Interfaces = (IPlugView,);
 }
 
-fn raw(parent: *mut c_void) -> Option<RawWindowHandle> {
-    if parent.is_null() {
-        return None;
-    }
-    #[cfg(target_os = "macos")]
-    return Some(raw_window_handle::AppKitWindowHandle::new(ptr::NonNull::new(parent)?).into());
-    #[cfg(windows)]
-    return Some(
-        raw_window_handle::Win32WindowHandle::new(std::num::NonZeroIsize::new(parent as isize)?)
-            .into(),
-    );
-    #[cfg(target_os = "linux")]
-    return Some(raw_window_handle::XlibWindowHandle::new(parent as _).into());
-}
-
-#[cfg(target_os = "macos")]
-const PLATFORM: &CStr = c"NSView";
-#[cfg(windows)]
-const PLATFORM: &CStr = c"HWND";
-#[cfg(target_os = "linux")]
-const PLATFORM: &CStr = c"X11EmbedWindowID";
-
 fn size(rect: &ViewRect) -> EditorSize {
     EditorSize {
         width: rect.right.saturating_sub(rect.left).max(0) as u32,
@@ -68,11 +43,7 @@ fn size(rect: &ViewRect) -> EditorSize {
 impl IPlugViewTrait for View {
     unsafe fn isPlatformTypeSupported(&self, platform: FIDString) -> tresult {
         // SAFETY: VST3 supplies a terminated platform string.
-        if !platform.is_null() && unsafe { CStr::from_ptr(platform) } == PLATFORM {
-            kResultOk
-        } else {
-            kResultFalse
-        }
+        unsafe { supports_platform(platform) }
     }
 
     unsafe fn attached(&self, parent: *mut c_void, platform: FIDString) -> tresult {
@@ -82,7 +53,7 @@ impl IPlugViewTrait for View {
         {
             return kResultFalse;
         }
-        let Some(parent) = raw(parent) else {
+        let Some(parent) = raw_parent(parent) else {
             return kInvalidArgument;
         };
         // SAFETY: VST3 keeps the typed parent alive until removed().

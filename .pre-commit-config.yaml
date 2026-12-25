@@ -21,15 +21,6 @@ repos:
         entry: >-
           sh -c 'PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" exec rustfmt --edition 2024 --config skip_children=true "$@"' rustfmt
         types: [rust]
-      - id: prettier
-        name: Prettier (manual)
-        language: node
-        additional_dependencies: [prettier@3.10.3, prettier-plugin-astro@1.1.2]
-        entry: >-
-          sh -c 'exec prettier --plugin "$NODE_PATH/prettier-plugin-astro/dist/index.js" --write "$@"' prettier
-        args: [--single-quote, --print-width, '100', --trailing-comma, es5]
-        files: '^site/.*\.(astro|css|mjs|ts)$'
-        require_serial: true
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.1

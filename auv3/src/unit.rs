@@ -3,6 +3,7 @@ use crate::{
     fail,
     render::{Host, Internal, Render},
 };
+use airwindows_au_core::PlanarFloat;
 use block2::DynBlock;
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained, runtime::Bool};
 use objc2_audio_toolbox::{
@@ -10,10 +11,7 @@ use objc2_audio_toolbox::{
     AUAudioUnitPreset, AudioComponentDescription, AudioComponentInstantiationOptions,
 };
 use objc2_avf_audio::AVAudioFormat;
-use objc2_core_audio_types::{
-    AudioStreamBasicDescription, kAudioFormatFlagIsNonInterleaved,
-    kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
-};
+use objc2_core_audio_types::AudioStreamBasicDescription;
 use objc2_foundation::{NSArray, NSError, NSNumber, NSObjectProtocol, NSString};
 use rs_meter::Meter;
 use std::cell::OnceCell;
@@ -202,15 +200,8 @@ fn description(busses: &AUAudioUnitBusArray) -> AudioStreamBasicDescription {
 }
 
 fn supported(fmt: &AudioStreamBasicDescription) -> bool {
-    fmt.mChannelsPerFrame == 2
-        && rs_meter::SAMPLE_RATES.contains(&fmt.mSampleRate)
-        && fmt.mFormatID == kAudioFormatLinearPCM
-        && fmt.mFramesPerPacket == 1
-        && fmt.mBytesPerPacket == fmt.mBytesPerFrame
-        && fmt.mFormatFlags
-            == (kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved)
-        && fmt.mBitsPerChannel == 32
-        && fmt.mBytesPerFrame == 4
+    rs_meter::SAMPLE_RATES.contains(&fmt.mSampleRate)
+        && *fmt == PlanarFloat::F32.stream(fmt.mSampleRate, 2)
 }
 
 impl Unit {

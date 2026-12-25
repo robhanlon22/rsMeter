@@ -1,14 +1,12 @@
 //! Property validation and Core Foundation ownership at the AU boundary.
-use crate::setup::{Callback, Format, Source};
+use crate::setup::Format;
 use crate::{BUSY, Plugin, Status, guard, state, view};
+use airwindows_au_core::{Callback, ListenerProc, PlanarFloat, Source};
 use objc2_audio_toolbox::{
-    self as au, AUChannelInfo, AUPreset, AudioUnit, AudioUnitCocoaViewInfo, AudioUnitConnection,
+    self as au, AUChannelInfo, AUPreset, AudioUnitCocoaViewInfo, AudioUnitConnection,
     HostCallbackInfo,
 };
-use objc2_core_audio_types::{
-    AudioStreamBasicDescription, kAudioFormatFlagIsNonInterleaved,
-    kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
-};
+use objc2_core_audio_types::AudioStreamBasicDescription;
 use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
 use rs_meter::Precision;
 use std::ffi::c_void;
@@ -21,15 +19,6 @@ const INPUT: u32 = au::kAudioUnitScope_Input;
 const OUTPUT: u32 = au::kAudioUnitScope_Output;
 const INVALID: i32 = au::kAudioUnitErr_InvalidPropertyValue;
 
-type ListenerProc = unsafe extern "C" fn(*mut c_void, AudioUnit, u32, u32, u32);
-
-#[derive(Clone, Copy)]
-pub(super) struct Listener {
-    id: u32,
-    function: ListenerProc,
-    context: *mut c_void,
-}
-
 /// # Safety
 /// The host must keep the callback and context valid through removal or close.
 #[expect(unsafe_code, reason = "Register a host-owned AU listener")]
@@ -40,41 +29,13 @@ pub(super) unsafe extern "C" fn listen(
     context: *mut c_void,
 ) -> i32 {
     guard(|| {
-        let function = function.ok_or(INVALID)?;
-        unit.listeners
-            .try_borrow_mut()
-            .map_err(|_| BUSY)?
-            .push(Listener {
-                id,
-                function,
-                context,
-            });
-        Ok(())
-    })
-}
-
-fn unregister(
-    unit: &Plugin,
-    id: u32,
-    function: Option<ListenerProc>,
-    context: Option<*mut c_void>,
-) -> i32 {
-    guard(|| {
-        let function = function.ok_or(INVALID)?;
-        unit.listeners
-            .try_borrow_mut()
-            .map_err(|_| BUSY)?
-            .retain(|listener| {
-                listener.id != id
-                    || !std::ptr::fn_addr_eq(listener.function, function)
-                    || context.is_some_and(|ctx| ctx != listener.context)
-            });
-        Ok(())
+        // SAFETY: The host retains the registered listener until removal or close.
+        unsafe { unit.listeners.add(id, function, context) }
     })
 }
 
 pub(super) extern "C" fn remove(unit: &Plugin, id: u32, function: Option<ListenerProc>) -> i32 {
-    unregister(unit, id, function, None)
+    guard(|| unit.listeners.remove(id, function, None))
 }
 
 pub(super) extern "C" fn remove_exact(
@@ -83,38 +44,22 @@ pub(super) extern "C" fn remove_exact(
     function: Option<ListenerProc>,
     context: *mut c_void,
 ) -> i32 {
-    unregister(unit, id, function, Some(context))
+    guard(|| unit.listeners.remove(id, function, Some(context)))
 }
 
 #[expect(unsafe_code, reason = "Call the registered AU property listeners")]
 pub(super) fn changed(unit: &Plugin, id: u32, scope: u32, elem: u32) {
-    if let Ok(listeners) = unit.listeners.try_borrow() {
-        for listener in listeners.iter().filter(|l| l.id == id) {
-            // SAFETY: registration keeps this host callback and its opaque
-            // context live until removal. Never hold processing state here.
-            unsafe {
-                (listener.function)(listener.context, unit.instance, id, scope, elem);
-            }
-        }
-    }
+    // SAFETY: Core Audio owns the instance through Close. Changes release
+    // processing state before notifying the unit's registered observers.
+    unsafe { unit.listeners.notify(unit.instance, id, scope, elem) };
 }
 
 fn stream(Format { rate, precision }: Format) -> AudioStreamBasicDescription {
-    let bytes = match precision {
-        Precision::Single => size_of::<f32>() as u32,
-        Precision::Double => size_of::<f64>() as u32,
+    let width = match precision {
+        Precision::Single => PlanarFloat::F32,
+        Precision::Double => PlanarFloat::F64,
     };
-    AudioStreamBasicDescription {
-        mSampleRate: rate,
-        mFormatID: kAudioFormatLinearPCM,
-        mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
-        mBytesPerPacket: bytes,
-        mFramesPerPacket: 1,
-        mBytesPerFrame: bytes,
-        mChannelsPerFrame: 2,
-        mBitsPerChannel: 8 * bytes,
-        mReserved: 0,
-    }
+    width.stream(rate, 2)
 }
 
 // The three property selectors share this contract.
@@ -267,18 +212,14 @@ fn supported_rate(rate: f64) -> Result<f64, i32> {
 }
 
 fn validate(description: AudioStreamBasicDescription) -> Result<Format, i32> {
-    let format = Format {
+    Ok(Format {
         rate: supported_rate(description.mSampleRate)?,
-        precision: match description.mBytesPerFrame {
-            4 => Precision::Single,
-            8 => Precision::Double,
-            _ => return Err(au::kAudioUnitErr_FormatNotSupported),
+        precision: match PlanarFloat::from_stream(&description, 2) {
+            Some(PlanarFloat::F32) => Precision::Single,
+            Some(PlanarFloat::F64) => Precision::Double,
+            None => return Err(au::kAudioUnitErr_FormatNotSupported),
         },
-    };
-    if description != stream(format) {
-        return Err(au::kAudioUnitErr_FormatNotSupported);
-    }
-    Ok(format)
+    })
 }
 
 fn connect(
@@ -349,31 +290,30 @@ pub(super) unsafe extern "C" fn set(
         if !writable {
             return Err(au::kAudioUnitErr_PropertyNotWritable);
         }
-        // Before transportStateProc2 was added, the host callback structure
-        // stopped after the first transport function pointer.
-        if id == au::kAudioUnitProperty_HostCallbacks {
-            let legacy = std::mem::offset_of!(HostCallbackInfo, transportStateProc2) as u32;
-            if data.is_null() || (size != legacy && size != len) {
-                return Err(INVALID);
-            }
-            let mut setup = unit.setup.try_borrow_mut().map_err(|_| BUSY)?;
-            setup.host.transportStateProc2 = None;
-            // SAFETY: Both accepted SDK sizes contain whole pointer fields. The
-            // host keeps these functions and the callback context alive.
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    data.cast::<u8>(),
-                    (&raw mut setup.host).cast(),
-                    size as usize,
-                );
-            }
-            return Ok(());
-        }
-        if size != len || data.is_null() {
+        // AU hosts can stop at the first transport callback. Only accept
+        // complete pointer fields, never a partial function address.
+        let through_transport = id == au::kAudioUnitProperty_HostCallbacks
+            && size as usize == std::mem::offset_of!(HostCallbackInfo, transportStateProc2);
+        if data.is_null() || (size != len && !through_transport) {
             return Err(INVALID);
         }
         let bus = scope.saturating_sub(1) as usize;
         match id {
+            au::kAudioUnitProperty_HostCallbacks => {
+                let mut host = MaybeUninit::<HostCallbackInfo>::zeroed();
+                // SAFETY: Both sizes fit the fresh record and cover only whole
+                // SDK fields. The omitted nullable callback stays null even on
+                // replacement. The host retains the functions and context.
+                let host = unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        data.cast::<u8>(),
+                        host.as_mut_ptr().cast(),
+                        size as usize,
+                    );
+                    host.assume_init()
+                };
+                unit.setup.try_borrow_mut().map_err(|_| BUSY)?.host = host;
+            }
             au::kAudioUnitProperty_ClassInfo => {
                 // SAFETY: ClassInfo supplies a live property list. Its dictionaries
                 // have string keys and CFType values. Check the container here,
