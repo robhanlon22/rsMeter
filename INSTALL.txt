@@ -1,0 +1,35 @@
+rsMeter 0.1.0
+
+Chris Johnson created Airwindows Meter. Support his work at
+https://www.patreon.com/airwindows
+
+Unzip the whole archive. Run rsMeter directly for silent WAV analysis or
+live input. To install a plug-in, close the host and copy one complete
+file or bundle to the appropriate folder below.
+
+macOS 14 or later
+  rsMeter.app        /Applications/ or ~/Applications/
+  rsMeter.component  ~/Library/Audio/Plug-Ins/Components/
+  rsMeter.clap       ~/Library/Audio/Plug-Ins/CLAP/
+  rsMeter.vst3       ~/Library/Audio/Plug-Ins/VST3/
+
+The app contains the AUv3 extension. Leave it inside the app and launch
+the app once for discovery. The component is the separate AUv2 build.
+Local and CI builds use ad-hoc signatures without notarization.
+
+Windows
+  rsMeter.exe        Run from the extracted folder
+  rsMeter.clap       %LOCALAPPDATA%\Programs\Common\CLAP\
+  rsMeter.vst3       %LOCALAPPDATA%\Programs\Common\VST3\
+
+Linux
+  rsMeter            Run from the extracted folder
+  rsMeter.clap       ~/.clap/
+  rsMeter.vst3       ~/.vst3/
+
+Reopen the host and look for rsMeter under rsAirwindows. Rescan if needed.
+To remove a build, remove only the matching rsMeter file or bundle.
+Keep LICENSE, THIRD_PARTY.md and DEPENDENCIES.txt with distributions.
+
+Manual   https://robhanlon22.github.io/rsMeter/
+Source   https://github.com/robhanlon22/rsMeter

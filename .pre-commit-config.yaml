@@ -1,0 +1,40 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-case-conflict
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      # Never format unstaged child modules through a staged parent.
+      - id: rustfmt
+        name: rustfmt
+        language: system
+        entry: >-
+          sh -c 'PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" exec rustfmt --edition 2024 --config skip_children=true "$@"' rustfmt
+        types: [rust]
+      - id: prettier
+        name: Prettier (manual)
+        language: node
+        additional_dependencies: [prettier@3.10.3, prettier-plugin-astro@1.1.2]
+        entry: >-
+          sh -c 'exec prettier --plugin "$NODE_PATH/prettier-plugin-astro/dist/index.js" --write "$@"' prettier
+        args: [--single-quote, --print-width, '100', --trailing-comma, es5]
+        files: '^site/.*\.(astro|css|mjs|ts)$'
+        require_serial: true
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.1
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+        types_or: [python, pyi]
+        args: [--line-length=100]

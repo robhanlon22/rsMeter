@@ -1,0 +1,43 @@
+---
+import { readFileSync } from 'node:fs';
+import { Marked } from 'marked';
+import Manual from '../layouts/Manual.astro';
+import { repo } from '../lib/manual';
+
+const files = repo + '/blob/main/';
+const ids = new Set<string>();
+const markdown = new Marked({
+  renderer: {
+    heading({ depth, text, tokens }) {
+      // The page supplies the title. Preserve GitHub-style links into release notes.
+      if (depth === 1) return '';
+      const base = text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N} _-]/gu, '')
+        .replaceAll(' ', '-');
+      let id = base;
+      for (let n = 1; ids.has(id); n++) id = base + '-' + n;
+      ids.add(id);
+      return `<h${depth} id="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+    },
+  },
+  walkTokens(token) {
+    if (token.type === 'link' && !token.href.startsWith('#')) {
+      token.href = new URL(token.href, files).href;
+    }
+  },
+});
+const notes = markdown.parse(readFileSync('../CHANGELOG.md', 'utf8'), { async: false });
+---
+
+<Manual
+  title="Changelog"
+  section="Changelog"
+  description="Version history for the standalone rsMeter app and plug-ins."
+>
+  <article class="guide">
+    <h1>Changelog</h1>
+    <p class="lead">Changes to the standalone app, plug-ins and measurements.</p>
+    <Fragment set:html={notes} />
+  </article>
+</Manual>

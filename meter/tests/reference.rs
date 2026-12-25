@@ -9,12 +9,22 @@ const FIXTURES: &str = include_str!("../../validation/reference.csv");
 
 #[test]
 fn matches_upstream_audio_windows_and_display() {
-    let mut rows = FIXTURES.lines();
-    let names: Vec<_> = rows.next().unwrap().split(',').collect();
+    compare(FIXTURES);
+    // Also check the native C++ run when invoked through xtask. libm can
+    // differ in its last digits, so compare both data sets with the same rules.
+    if let Some(source) = std::env::var_os("RSMETER_REFERENCE") {
+        compare(&std::fs::read_to_string(source).expect("reading the fresh Meter reference"));
+    }
+}
+
+fn compare(csv: &str) {
+    let mut rows = csv.lines();
+    let names: Vec<_> = rows.next().expect("CSV header").split(',').collect();
+    assert_eq!(names.len(), 34);
     let mut checked = 0;
     for hz in [44100, 48000, 88200, 96000, 132300, 176400, 192000] {
         for (bits, precision) in [(32, Precision::Single), (64, Precision::Double)] {
-            let mut analyzer = Analyzer::new(f64::from(hz), precision).unwrap();
+            let mut analyzer = Analyzer::new(f64::from(hz), precision).expect("supported rate");
             let mut scorer = Scorer::default();
             let mut seed = 12345_u32;
             let mut n = 0;
@@ -29,17 +39,18 @@ fn matches_upstream_audio_windows_and_display() {
                     assert_eq!(frame.is_some(), i + 1 == period, "{hz} Hz, sample {n}");
                     n += 1;
                 }
-                let frame = frame.unwrap();
+                let frame = frame.expect("completed window");
                 let column = scorer.advance(frame);
                 if w >= 16 && (w + 1) % 32 != 0 {
                     continue;
                 }
                 let row: Vec<f64> = rows
                     .next()
-                    .unwrap()
+                    .expect("reference row")
                     .split(',')
-                    .map(|field| field.parse().unwrap())
+                    .map(|field| field.parse().expect("numeric reference field"))
                     .collect();
+                assert_eq!(row.len(), names.len());
                 let case = format!("{hz} Hz, {bits} bit, window {}", w + 1);
                 assert_eq!(
                     row[..4],

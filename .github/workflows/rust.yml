@@ -1,56 +1,173 @@
 name: Rust
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
 
 jobs:
-  verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
-    env:
-      CARGO_TERM_COLOR: always
-      RUSTDOCFLAGS: -D warnings
+  checks:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Install Linux build and display dependencies
+      - name: Verify locked actions for all workflows
+        uses: github/gh-actions-lock@verify/v0.5.1
+      - &linux-deps
+        name: Install Linux build and display dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libfontconfig1-dev libx11-xcb-dev libxcb-xkb-dev \
-            libxkbcommon-x11-dev libxcb-cursor-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libxcb-render0-dev libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev \
-            libxkbfile-dev libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev \
-            libudev-dev libssl-dev pkg-config fonts-dejavu-core xvfb xauth mesa-vulkan-drivers
-      - name: Select the repository toolchain
-        run: rustc --version --verbose
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --workspace --all-features
-      - run: cargo doc --locked --workspace --no-deps
+          packages=(
+            libasound2-dev libfontconfig1-dev libx11-xcb-dev libxcb-xkb-dev
+            libxkbcommon-x11-dev libxcb-cursor-dev libxcb-shape0-dev libxcb-xfixes0-dev
+            libxcb-render0-dev libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev
+            libxkbfile-dev libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev
+            libudev-dev libssl-dev pkg-config fonts-dejavu-core xvfb xauth
+            mesa-vulkan-drivers libgl1-mesa-dri
+          )
+          if ! dpkg -s "${packages[@]}" >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          fi
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: "true"
+      - run: cargo xtask check
+
+  docs:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - *linux-deps
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: "true"
+      - run: cargo doc --locked --workspace --all-features --no-deps
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Build and check the manual
+        working-directory: site
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Upload the verified manual
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: site/dist
+
+  tests:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The original Meter source lives in the ancestry of this Rust port.
+          fetch-depth: 0
+          persist-credentials: false
+      - *linux-deps
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: "true"
+      - name: Check sync tools and compare Rust with both the fixture and fresh C++ results
+        run: cargo xtask test
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps: &native-steps
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - *linux-deps
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: "true"
+      - name: Check platform-specific code
+        if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
+        run: |
+          cargo xtask check
+          cargo test --locked --workspace --all-features
+          cargo doc --locked --workspace --all-features --no-deps
       - run: cargo xtask package
       - name: Check packaged native plug-ins
         if: runner.os != 'Linux'
-        run: cargo run --locked -p rs-meter-validation
+        run: cargo xtask verify
       - name: Check AUv3 channel layout, preset and render block
         if: runner.os == 'macOS'
         run: cargo run --locked -p rs-meter-auv3 --example auv3_host -- --headless
-      - name: Check packaged native plug-ins and X11 editors
+      - name: Check packaged native plug-ins, X11 pixels and redraws
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1280x800x24" cargo run --locked -p rs-meter-validation -- --gui
+        run: xvfb-run -a -s "-screen 0 1280x800x24" cargo xtask verify --gui
+      - name: Archive the tested app and plug-ins with permissions and notices
+        run: python -B xtask/archive.py
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          path: dist/rsMeter-*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  build-optional:
+    continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps: *native-steps
+
+  verify-linux:
+    if: always()
+    needs: [checks, docs, tests, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Linux job scheduled for this event
+        env:
+          BUILD: ${{ needs.build.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            RESULTS="$BUILD"
+          fi
+          [[ -n "$RESULTS" ]] || exit 1
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done
+
+  deploy:
+    needs: verify-linux
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the manual on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

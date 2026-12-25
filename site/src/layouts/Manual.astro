@@ -1,0 +1,162 @@
+---
+import { ArrowUpRight, Sun, Moon, Menu, X } from '@lucide/astro';
+import { repo, url } from '../lib/manual';
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  section: string;
+  description: string;
+}
+const { title, description, section } = Astro.props;
+const nav = [
+  ['Manual', ''],
+  ['Get started', 'start/'],
+  ['Changelog', 'changelog/'],
+  ['Developers', 'developers/'],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title} | rsMeter</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title + ' | rsMeter'} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {section ? (
+      <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    ) : (
+      <meta name="robots" content="noindex" />
+    )}
+    <link rel="icon" href={url('mark.svg')} type="image/svg+xml" />
+    <script is:inline>
+      try {
+        const mode = localStorage.getItem('rsmeter-theme');
+        if (mode === 'dark' || mode === 'light') document.documentElement.dataset.mode = mode;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
+    <header class="top">
+      <div class="wrap navbar">
+        <a href={url()} class="brand" aria-label="rsMeter home">
+          <svg
+            width="36"
+            height="36"
+            viewBox="0 0 40 40"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="3.3"
+            aria-hidden="true"
+          >
+            <path d="M3 18v4M8.6 12v16M14.3 4v32M20 11v18M25.7 16v8M31.4 8v24M37 14v12" />
+          </svg>
+          rsMeter
+        </a>
+        <nav id="nav" aria-label="Main">
+          {nav.map(([label, path]) => (
+            <a href={url(path)} aria-current={section === label ? 'page' : undefined}>
+              {label}
+            </a>
+          ))}
+          <a href={repo}>
+            GitHub <ArrowUpRight size={16} />
+          </a>
+        </nav>
+        <details id="theme">
+          <summary class="icon" aria-label="Color theme" title="Color theme">
+            <Moon size={19} class="moon" />
+            <Sun size={19} class="sun" />
+          </summary>
+          <fieldset>
+            <legend class="sr">Color theme</legend>
+            {['System', 'Light', 'Dark'].map((label) => (
+              <label>
+                <input
+                  type="radio"
+                  name="theme"
+                  value={label.toLowerCase()}
+                  checked={label === 'System'}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </details>
+        <button
+          id="menu"
+          class="icon"
+          aria-label="Navigation"
+          aria-controls="nav"
+          aria-expanded="false"
+        >
+          <Menu class="hamburger" size={22} />
+          <X class="close" size={22} />
+        </button>
+      </div>
+    </header>
+    <main class="wrap" id="main">
+      <slot />
+    </main>
+    <footer>
+      <div class="wrap">
+        <div>
+          rsMeter is an independent Rust port of{' '}
+          <a href="https://github.com/airwindows/Meter">Chris Johnson’s Airwindows Meter</a>.
+        </div>
+        <div>
+          <a href="https://www.patreon.com/airwindows">Support Chris on Patreon</a>
+          <a href={repo + '/issues'}>Report an issue</a>
+          <a href={url('LICENSE.txt')}>MIT license</a>
+        </div>
+      </div>
+    </footer>
+    <script>
+      const theme = document.querySelector<HTMLDetailsElement>('#theme')!;
+      const menu = document.querySelector<HTMLButtonElement>('#menu')!;
+      const root = document.documentElement;
+      for (const input of theme.querySelectorAll('input')) {
+        input.checked = input.value === (root.dataset.mode ?? 'system');
+        input.onchange = () => {
+          if (input.value === 'system') delete root.dataset.mode;
+          else root.dataset.mode = input.value;
+          try {
+            if (root.dataset.mode) localStorage.setItem('rsmeter-theme', root.dataset.mode);
+            else localStorage.removeItem('rsmeter-theme');
+          } catch {}
+        };
+      }
+      const toggle = (open: boolean) => {
+        menu.setAttribute('aria-expanded', String(open));
+        document.querySelector('#nav')!.classList.toggle('open', open);
+      };
+      menu.onclick = () => toggle(menu.getAttribute('aria-expanded') !== 'true');
+      theme.ontoggle = () => {
+        if (theme.open) toggle(false);
+      };
+      document.addEventListener('click', (e) => {
+        if (!theme.contains(e.target as Node)) theme.open = false;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && theme.open) {
+          theme.open = false;
+          theme.querySelector('summary')!.focus();
+        }
+        if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+          toggle(false);
+          menu.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

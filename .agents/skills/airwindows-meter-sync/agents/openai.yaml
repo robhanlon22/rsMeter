@@ -1,0 +1,3 @@
+interface:
+  display_name: "Airwindows Meter Sync"
+  short_description: "Compare and port changes from Airwindows Meter to rsMeter"
