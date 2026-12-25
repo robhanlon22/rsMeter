@@ -4,7 +4,7 @@ Chris Johnson wrote [Airwindows Meter](https://github.com/airwindows/Meter).
 The analyzer and display algorithms in this port are based on that work.
 The original [MIT license](LICENSE) applies.
 
-The native plug-in window bridge, [airwindows-gpui](https://github.com/robhanlon22/rsAirwindows/tree/0a172dba60d4782b2882fd92ecc871a296619fbb/gpui),
+The native plug-in window bridge, [airwindows-gpui 0.10.1](https://github.com/robhanlon22/rsAirwindows/tree/dba88d27a792139c6d4ce5f5b5e7e67d6556fb9b/gpui),
 is from rsAirwindows and carries the same 2026 MIT notice. The manual
 layout, styles, build workflows and contributor tools draw on
 [rsAirwindows 0.10.0](https://github.com/robhanlon22/rsAirwindows/tree/0a172dba60d4782b2882fd92ecc871a296619fbb).
