@@ -86,7 +86,9 @@ Hold freezes analysis, including the partial window. Reset clears completed
 measurements and the transport override, leaving the current audio window
 and followers intact. A host reset or sample-rate change also resets the
 analyzer. With no usable transport the meter runs freely. CLAP transport
-events can change that behavior in the middle of a block.
+events can change that behavior in the middle of a block. AUv2 accepts
+host callback records through either complete transport function pointer.
+Each registration replaces the entire record and clears omitted callbacks.
 
 - The measurement tap treats non-finite samples as zero, bounds extreme
   inputs to ±1,000,000 and clears vanishing filter state. Host samples

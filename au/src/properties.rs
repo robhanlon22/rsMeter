@@ -290,16 +290,29 @@ pub(super) unsafe extern "C" fn set(
         if !writable {
             return Err(au::kAudioUnitErr_PropertyNotWritable);
         }
-        if size != len || data.is_null() {
+        // AU hosts can stop at the first transport callback. Only accept
+        // complete pointer fields, never a partial function address.
+        let through_transport = id == au::kAudioUnitProperty_HostCallbacks
+            && size as usize == std::mem::offset_of!(HostCallbackInfo, transportStateProc2);
+        if data.is_null() || (size != len && !through_transport) {
             return Err(INVALID);
         }
         let bus = scope.saturating_sub(1) as usize;
         match id {
             au::kAudioUnitProperty_HostCallbacks => {
-                let mut setup = unit.setup.try_borrow_mut().map_err(|_| BUSY)?;
-                // SAFETY: The size matches the SDK type. The host retains
-                // the callbacks and their context for the duration of use.
-                setup.host = unsafe { data.cast::<HostCallbackInfo>().read_unaligned() };
+                let mut host = MaybeUninit::<HostCallbackInfo>::zeroed();
+                // SAFETY: Both sizes fit the fresh record and cover only whole
+                // SDK fields. The omitted nullable callback stays null even on
+                // replacement. The host retains the functions and context.
+                let host = unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        data.cast::<u8>(),
+                        host.as_mut_ptr().cast(),
+                        size as usize,
+                    );
+                    host.assume_init()
+                };
+                unit.setup.try_borrow_mut().map_err(|_| BUSY)?.host = host;
             }
             au::kAudioUnitProperty_ClassInfo => {
                 // SAFETY: ClassInfo supplies a live property list. Its dictionaries

@@ -175,6 +175,90 @@ fn transport_can_inspect_completed_output_and_pause_only_measurement() {
 }
 
 #[test]
+fn shorter_host_registration_replaces_the_transport_callback() {
+    use rs_meter::Transport;
+
+    unsafe extern "C-unwind" fn playing(
+        _: *mut c_void,
+        playing: *mut u8,
+        _: *mut u8,
+        _: *mut u8,
+        _: *mut f64,
+        _: *mut u8,
+        _: *mut f64,
+        _: *mut f64,
+    ) -> i32 {
+        // SAFETY: Setup lends a live playing flag during the callback.
+        unsafe { *playing = 1 };
+        0
+    }
+
+    unsafe extern "C-unwind" fn stopped(
+        _: *mut c_void,
+        _: *mut u8,
+        _: *mut u8,
+        position: *mut f64,
+        _: *mut u8,
+        _: *mut f64,
+        _: *mut f64,
+    ) -> i32 {
+        // SAFETY: Setup lends a live position slot during the callback.
+        unsafe { *position = f64::from(N) };
+        0
+    }
+
+    exercise(|unit, _| {
+        let prefix = std::mem::offset_of!(au::HostCallbackInfo, transportStateProc2) as u32;
+        let full = size_of::<au::HostCallbackInfo>() as u32;
+        // Give the oversized rejection case a real trailing byte.
+        #[repr(C)]
+        struct Record(au::HostCallbackInfo, u8);
+        let first = au::HostCallbackInfo {
+            transportStateProc2: Some(playing),
+            ..unit.setup.borrow().host
+        };
+        let replacement = Record(
+            au::HostCallbackInfo {
+                transportStateProc: Some(stopped),
+                ..first
+            },
+            0,
+        );
+        // SAFETY: Each non-null argument covers the advertised bytes. The
+        // callbacks are static and malformed sizes must fail before decoding.
+        let register = |data, size| unsafe {
+            properties::set(
+                unit,
+                au::kAudioUnitProperty_HostCallbacks,
+                au::kAudioUnitScope_Global,
+                0,
+                data,
+                size,
+            )
+        };
+        assert_eq!(register((&raw const first).cast(), full), 0);
+        let data = (&raw const replacement).cast();
+        let invalid = au::kAudioUnitErr_InvalidPropertyValue;
+        for size in 0..=full + 1 {
+            if size != prefix && size != full {
+                assert_eq!(register(data, size), invalid, "record size {size}");
+            }
+        }
+        for size in [prefix, full] {
+            assert_eq!(register(std::ptr::null(), size), invalid);
+        }
+        assert!(unit.setup.borrow().host.transportStateProc.is_none());
+        assert_eq!(unit.setup.borrow().transport(), Transport::Playing);
+        assert_eq!(register(data, prefix), 0);
+        assert!(unit.setup.borrow().host.transportStateProc2.is_none());
+        assert_eq!(unit.setup.borrow().transport(), Transport::Stopped);
+        let mut reader = unit.engine.borrow().meter.monitor().reader();
+        assert_eq!(draw(unit, 0, &mut Flags::empty()), Ok([0.25, -0.25]));
+        reader.drain(|_| panic!("a stopped transport advanced the meter"));
+    });
+}
+
+#[test]
 fn duplicate_pull_preserves_data_and_silence_without_advancing_history() {
     exercise(|unit, source| {
         let mut flags = Flags::UnitRenderAction_OutputIsSilence;
