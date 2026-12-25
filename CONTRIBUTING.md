@@ -55,6 +55,12 @@ npm run preview
 Open `/rsMeter/` on the preview server. Check desktop and phone widths,
 the keyboard menu, command copying and system theme changes.
 
+The manual pins `css-what` and `css-select` for the SVG optimizer.
+Keep the patched [selector parser](https://github.com/advisories/GHSA-4x64-245j-54h4)
+and [DOM utilities](https://github.com/advisories/GHSA-42h4-gpjh-8xhf)
+when updating Astro. Recheck `npm audit` and the built icons before
+removing these overrides.
+
 ## Submit a pull request
 
 Target `main`. Describe the affected formats and the checks you ran.
