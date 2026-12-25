@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Ported Chris Johnson’s [update to Meter’s score](https://github.com/airwindows/Meter/commit/103a75799695c387063ec824160b259453574854). The score now takes the spread of dark dots across the ribbon into account and gives quiet parts of a fade more weight.
+- Matched the size and position of the ribbon dots to their intensity and softened the pulse of the score marker.
+- The stereo measurements, plug-in IDs, pass-through audio and zero latency are unchanged. Compare scores using the same version of rsMeter for both passes.
+
 ## 0.1.0
 
 - Ported the stereo analysis and scoring from Chris Johnson’s [Airwindows Meter 0.6.5](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301) to Rust.

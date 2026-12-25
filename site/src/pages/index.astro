@@ -79,13 +79,15 @@ import '../styles/effect.css';
         <section id="score">
           <h2>How the score works</h2>
           <p>
-            The moving bars and flashes show how the measurements line up. The ribbon above them
-            keeps a history of their balance. A lower score means closer alignment by Chris’s
-            measure. A dash means the score is undefined or at least 1,000.
+            Watch the moving bars and the dark dots in the ribbon at the top. When the bars line up,
+            the meter flashes. In rsMeter 0.2.0, the score also reflects where those dots land. An
+            even spread across the height of the ribbon lowers the score compared with a tight band.
+            Quiet parts of a fade now carry more weight.
           </p>
           <p>
-            To compare two mixes, reset before each pass and play the same passage for the same
-            duration. The score accumulates over time and has no loudness units.
+            The score accumulates over time and has no loudness units. A dash means the score is
+            undefined or at least 1,000. To compare two mixes, use the same version of rsMeter,
+            reset before each pass and play the same passage for the same duration.
           </p>
         </section>
         <section id="controls">
@@ -125,9 +127,10 @@ import '../styles/effect.css';
         <section>
           <h2>Differences from Airwindows Meter</h2>
           <p>
-            The Rust port draws its own resizable GPUI editor. Closing and reopening it rebuilds the
-            score from retained measurements, up to about 220 seconds. The right bass marker uses
-            the right channel’s peak for both dimensions.
+            The Rust port draws its own GPUI editor. Resizing changes the visible history and keeps
+            the score intact. Closing and reopening the editor rebuilds the score from up to about
+            220 seconds of retained measurements. The right bass marker uses the right channel’s
+            peak for both dimensions.
           </p>
           <p>
             Chris’s Meter and rsMeter have separate plug-in IDs. You can install both and compare

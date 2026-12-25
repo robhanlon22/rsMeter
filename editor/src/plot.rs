@@ -149,9 +149,9 @@ impl<'a> Plot<'a> {
         self.rect(x, 0., step, 19.5, color(c.tone));
         self.rect(
             x,
-            c.mark - c.tone[2],
+            c.mark - c.opacity,
             step,
-            1. + c.tone[2],
+            1. + c.opacity,
             rgb(0x111111).alpha(c.opacity.clamp(0., 1.)),
         );
     }
@@ -185,10 +185,11 @@ impl<'a> Plot<'a> {
         let position = (bass + peak + slew) / 3.;
         let opacity = (balance.flash as f32 * 0.0005).clamp(0., 1.);
         let radius = balance.flash.sqrt().floor() as f32;
+        let [peak_width, slew_width, bass_width] = balance.widths;
         for (y, height, w, bright, dark) in [
-            (200., bass, c.zero.width, 0x00ff0a, 0x00c800),
-            (400., peak, c.level.width, 0x0a5aff, 0x0014c8),
-            (600., slew, c.slew.width, 0xff0a00, 0xb40000),
+            (200., bass, bass_width, 0x00ff0a, 0x00c800),
+            (400., peak, peak_width, 0x0a5aff, 0x0014c8),
+            (600., slew, slew_width, 0xff0a00, 0xb40000),
         ] {
             self.circle(
                 x,

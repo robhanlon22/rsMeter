@@ -8,6 +8,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 const PHI: f64 = 1.618033988749894;
 const GOLD: f32 = PHI as f32;
 const BINS: usize = 14;
+// The original scores a paint at its 1,280-column default. Keep this independent
+// of the GPUI viewport so a resize never changes a measurement.
+const SWEEP: usize = 1280;
+const ROWS: usize = 20;
 
 /// One of the black trend lines, in units of the original 600-unit plot.
 #[derive(Clone, Copy, Debug, Default)]
@@ -47,10 +51,14 @@ impl Dots {
         let bass = (zero.sqrt() * 16.18034 - 20.0).min(199.);
         let difference = peak * 0.94543344 - slew;
         let peak_size = (input.peak * 64.0) / (difference.abs() + 6.18034);
-        let slew_size = if peak_size > 0.0 {
-            (0.1618 / peak_size).sin() * 6.18 + slew.sqrt() * 0.1618
+        // Silence or an underflowed dot must not pass an infinite phase to sin.
+        let (peak_size, slew_size) = if peak_size > 0.1618 / f32::MAX {
+            (
+                peak_size,
+                (0.1618 / peak_size).sin() * 6.18 + slew.sqrt() * 0.1618,
+            )
         } else {
-            0.0
+            (0., 0.)
         };
         let bass_size = (zero * 0.1 * input.peak).sqrt();
         let color = if peak_size > 1.0 {
@@ -137,11 +145,13 @@ pub struct Balance {
     pub slew: f32,
     /// Unscaled green bar.
     pub bass: f32,
+    /// Half-widths of the moving peak, slew and bass bars.
+    pub widths: [f32; 3],
     /// Strength of the three concurrent balance flashes.
     pub flash: f64,
     /// Cumulative quality used to size the position marker.
     pub progress: f64,
-    /// Inverse cumulative score, absent while the denominator is zero.
+    /// Cumulative score weighted by the spread of ribbon dots.
     pub score: Option<f64>,
     /// Whether progress is holding or increasing on this frame.
     pub rising: bool,
@@ -183,12 +193,75 @@ impl Bins {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct RibbonDot {
+    row: u8,
+    weight: f32,
+}
+
+impl RibbonDot {
+    fn add(self, bins: &mut [f32; ROWS]) {
+        // Rows 0 and 20 do not participate in Meter's divisor.
+        if let Some(bin) = bins.get_mut(usize::from(self.row)) {
+            *bin += self.weight;
+        }
+    }
+}
+
+/// Reproduce the reference paint's accumulation order once per audio window.
+/// Replacing the individual f32 additions with a sum per row changes the score.
+#[derive(Debug, Clone)]
+struct Ribbon {
+    dots: [RibbonDot; SWEEP],
+    bins: [f32; ROWS],
+    cursor: usize,
+}
+
+impl Default for Ribbon {
+    fn default() -> Self {
+        Self {
+            dots: [RibbonDot::default(); SWEEP],
+            bins: [1.; ROWS],
+            cursor: 0,
+        }
+    }
+}
+
+impl Ribbon {
+    fn advance(&mut self, column: &Column) -> f64 {
+        // Count the old dot under the cursor before replacing it. The rest
+        // of the sweep contributes only after the score for this window.
+        let (left, right) = self.dots.split_at_mut(self.cursor + 1);
+        for dot in left.iter() {
+            dot.add(&mut self.bins);
+        }
+        let dot = RibbonDot {
+            row: column.mark as u8,
+            weight: column.opacity,
+        };
+        left[self.cursor] = dot;
+        dot.add(&mut self.bins);
+        let mut total = 0.;
+        let mut highest = 1_f32;
+        for &weight in &self.bins[1..] {
+            total += weight;
+            highest = highest.max(weight);
+        }
+        for dot in right {
+            dot.add(&mut self.bins);
+        }
+        self.cursor = (self.cursor + 1) % SWEEP;
+        f64::from(total / highest)
+    }
+}
+
 /// Display-side state. No allocation or drawing is needed to compute a score.
 #[derive(Debug, Clone)]
 pub struct Scorer {
     peaks: Bins,
     slews: Bins,
     bass: Bins,
+    ribbon: Ribbon,
     clip: f64,
     output: [f64; 3],
     volume: f64,
@@ -206,6 +279,7 @@ impl Default for Scorer {
             peaks: Bins::default(),
             slews: Bins::default(),
             bass: Bins::default(),
+            ribbon: Ribbon::default(),
             clip: 180.,
             output: [10.; 3],
             volume: 0.,
@@ -232,10 +306,17 @@ impl Scorer {
         column.tone = self.tone();
         self.track(&mut column.dots);
 
-        self.volume = (f64::from(frame[0].peak.max(frame[1].peak).sqrt()) + self.volume) * 0.5;
         let peak_score = self.peaks.decay_and_score(FRAC_PI_2);
         let slew_score = self.slews.decay_and_score(FRAC_PI_2);
         let bass_score = self.bass.decay_and_score(PI);
+        // Meter increments dataPosition before painting. At wrap the zero
+        // position has no preceding column, so the bars and score hold once.
+        if self.ribbon.cursor == SWEEP - 1 {
+            self.ribbon.advance(&column);
+            self.balance.animation = self.animate(self.balance.rising);
+            return column;
+        }
+        self.volume = (f64::from(frame[0].peak.max(frame[1].peak).sqrt()) + self.volume) * 0.5;
         let slew_scale = (1.85 - self.volume).max(0.);
         self.output[2] += f64::from(peak_score * 1.268);
         self.output[0] += f64::from(slew_score) * slew_scale;
@@ -253,6 +334,7 @@ impl Scorer {
         column.opacity = (line * (PHI - 1.) / difference).powf(PHI) as f32;
         column.mark = 19. - (peak + slew + bass) * 0.3333;
         self.accumulate(
+            &column,
             [peak, slew, bass],
             line / difference,
             5000. * self.volume / difference,
@@ -291,20 +373,40 @@ impl Scorer {
         for d in dots {
             self.peaks
                 .add((f64::from(d.peak) - offset) as f32, d.peak_size);
-            self.slews.add(d.slew, d.slew_size);
+            // The first silent window can have a nonzero slew from the last
+            // sample. Meter's sin(infinity) then makes fmin select its upper
+            // bound. Saturate the bin at decay without emitting a NaN dot.
+            let weight = if d.peak_size == 0. {
+                f32::INFINITY
+            } else {
+                d.slew_size
+            };
+            self.slews.add(d.slew, weight);
             self.bass.add(d.bass, d.bass_size);
         }
     }
 
-    fn accumulate(&mut self, [peak, slew, bass]: [f32; 3], amount: f64, flash: f64) {
-        let power = self.volume * self.volume;
-        let duration = power * (PHI - 1.) + (2. - PHI);
+    fn accumulate(
+        &mut self,
+        column: &Column,
+        [peak, slew, bass]: [f32; 3],
+        amount: f64,
+        flash: f64,
+    ) {
+        let spread = self.ribbon.advance(column);
+        let duration = self.volume * 0.5 + 0.5;
         self.duration += duration;
-        self.total = (self.total + amount.min(power)).min(self.duration);
+        self.total = (self.total + amount).min(self.duration);
         let progress = self.total / self.duration;
         let factor = |fraction: f64| (progress.powf(PHI) * fraction.powf(PHI)).powf(PHI);
         // Meter displays the score before updating the rising-frame fraction.
         let strength = factor(self.upward / self.upward_duration);
+        let score = if strength > 0. {
+            let value = (6.18033988749894 / strength) / spread;
+            value.is_finite().then_some(value)
+        } else {
+            None
+        };
         self.upward_duration += duration;
         let rising = progress >= self.balance.progress;
         if rising {
@@ -314,19 +416,91 @@ impl Scorer {
             peak,
             slew,
             bass,
+            widths: [column.level.width, column.slew.width, column.zero.width],
             flash,
             progress,
             rising,
-            score: (strength > 0.)
-                .then(|| strength.recip())
-                .filter(|x| x.is_finite()),
-            animation: self.animation,
+            score,
+            animation: self.animate(rising),
             factor: factor(self.upward / self.upward_duration) as f32,
         };
+    }
+
+    fn animate(&mut self, rising: bool) -> f32 {
+        let current = self.animation;
         self.animation = if rising {
-            (96. + self.animation) * 0.618
+            (64. + self.animation) * 0.618
         } else {
             (self.animation - 1.618).max(1.618)
         };
+        current
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ribbon_counts_old_and_new_dots_before_the_tail() {
+        let mut ribbon = Ribbon::default();
+        ribbon.dots[0] = RibbonDot { row: 1, weight: 1. };
+        ribbon.dots[1] = RibbonDot { row: 2, weight: 6. };
+        let column = Column {
+            mark: 1.75,
+            opacity: 2.,
+            ..Column::default()
+        };
+        // Nineteen rows start at one. The old dot and its replacement
+        // both land in row 1. Row 2 still has its initial weight here.
+        assert_eq!(ribbon.advance(&column), 22. / 4.);
+        assert_eq!(ribbon.bins[2], 7.);
+        // Replay the replacement and count the old dot under the next
+        // cursor before adding another dot to row 1.
+        assert_eq!(ribbon.advance(&column), f64::from(38_f32 / 13.));
+    }
+
+    #[test]
+    fn ribbon_ignores_both_outside_rows() {
+        let mut ribbon = Ribbon::default();
+        for mark in [-1., 0.99, 20., 21.] {
+            let column = Column {
+                mark,
+                opacity: 10.,
+                ..Column::default()
+            };
+            assert_eq!(ribbon.advance(&column), 19.);
+        }
+    }
+
+    #[test]
+    fn a_step_to_silence_saturates_only_the_corresponding_slew_bin() {
+        for peak in [0., f32::from_bits(1)] {
+            let mut scorer = Scorer::default();
+            let input = Reading {
+                peak,
+                slew: 0.0234375,
+                ..Reading::default()
+            };
+            let column = scorer.advance([input; 2]);
+            assert_eq!(column.dots[0].slew_size, 0.);
+            assert_eq!(scorer.slews.0[3], GOLD);
+            assert_eq!(scorer.slews.0.iter().sum::<f32>(), GOLD);
+            scorer.advance(Frame::default());
+            assert_eq!(scorer.slews.0[3], GOLD - 0.1618034);
+        }
+    }
+
+    #[test]
+    fn scoring_is_allocation_free_through_wrap() {
+        let mut scorer = Scorer::default();
+        let counts = allocation_counter::measure(|| {
+            for _ in 0..=SWEEP {
+                scorer.advance(Frame::default());
+            }
+        });
+        assert_eq!(counts.count_total, 0);
+        assert_eq!(scorer.ribbon.cursor, 1);
+        assert!(scorer.balance().displayed_score().is_none());
     }
 }

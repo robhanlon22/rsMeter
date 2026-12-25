@@ -20,7 +20,7 @@ fn matches_upstream_audio_windows_and_display() {
 fn compare(csv: &str) {
     let mut rows = csv.lines();
     let names: Vec<_> = rows.next().expect("CSV header").split(',').collect();
-    assert_eq!(names.len(), 34);
+    assert_eq!(names.len(), 38);
     let mut checked = 0;
     for hz in [44100, 48000, 88200, 96000, 132300, 176400, 192000] {
         for (bits, precision) in [(32, Precision::Single), (64, Precision::Double)] {
@@ -29,7 +29,7 @@ fn compare(csv: &str) {
             let mut seed = 12345_u32;
             let mut n = 0;
             let period = analyzer.window_samples();
-            let count = if hz == 48000 { 384 } else { 16 };
+            let count = if hz == 48000 { 1344 } else { 16 };
             for w in 0..count {
                 let mut frame = None;
                 for i in 0..period {
@@ -41,7 +41,11 @@ fn compare(csv: &str) {
                 }
                 let frame = frame.expect("completed window");
                 let column = scorer.advance(frame);
-                if w >= 16 && (w + 1) % 32 != 0 {
+                let window = w + 1;
+                if w >= 16
+                    && !window.is_multiple_of(32)
+                    && !matches!(window, 895..=898 | 1278..=1282)
+                {
                     continue;
                 }
                 let row: Vec<f64> = rows
@@ -74,25 +78,31 @@ fn compare(csv: &str) {
                 }
                 let balance = scorer.balance();
                 let [r, g, b] = column.tone;
+                let [peak_width, slew_width, bass_width] = balance.widths;
                 let values = [
                     f64::from(balance.peak),
                     f64::from(balance.slew),
                     f64::from(balance.bass),
-                    f64::from(column.level.width),
-                    f64::from(column.slew.width),
-                    f64::from(column.zero.width),
+                    f64::from(peak_width),
+                    f64::from(slew_width),
+                    f64::from(bass_width),
                     f64::from(r),
                     f64::from(g),
                     f64::from(b),
                     balance.flash,
                     balance.progress,
                     balance.score.unwrap_or(f64::INFINITY),
+                    f64::from(column.mark),
+                    f64::from(column.opacity),
+                    f64::from(balance.animation),
+                    f64::from(balance.rising),
                 ];
                 for (i, actual) in values.into_iter().enumerate() {
                     let expected = row[22 + i];
                     let tolerance = 0.00002 * expected.abs().max(1.0);
                     assert!(
-                        actual == expected || (actual - expected).abs() <= tolerance,
+                        actual == expected
+                            || (expected.is_finite() && (actual - expected).abs() <= tolerance),
                         "{case}, {}: {actual} vs {expected}",
                         names[22 + i]
                     );
@@ -101,7 +111,7 @@ fn compare(csv: &str) {
             }
         }
     }
-    assert_eq!(checked, 248);
+    assert_eq!(checked, 322);
     assert!(rows.next().is_none());
 }
 

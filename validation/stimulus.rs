@@ -18,6 +18,11 @@ pub(crate) fn samples(seed: u32, n: u32, w: u32, i: u32) -> [f64; 2] {
         1 => [if i == 0 { -1.25 } else { 0. }, 0.25],
         2 => [-0.125, if i.is_multiple_of(8) { 0.5 } else { 0. }],
         8..12 => [a * 1.125, b],
+        832..896 => {
+            let fade = f64::from(895 - w) / 64.;
+            [l * fade, r * fade]
+        }
+        896..912 => [0., 0.],
         _ => [l * level + a * 0.125, r * level + b * 0.25],
     }
 }

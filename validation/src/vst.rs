@@ -7,8 +7,8 @@ use vst3::Steinberg::int32;
 use vst3::{
     ComPtr, Interface,
     Steinberg::{
-        IPlugViewTrait, IPluginBaseTrait, IPluginFactory, IPluginFactoryTrait, PClassInfo,
-        ViewRect,
+        IPlugViewTrait, IPluginBaseTrait, IPluginFactory, IPluginFactory2, IPluginFactory2Trait,
+        IPluginFactoryTrait, PClassInfo, PClassInfo2, ViewRect,
         Vst::{
             AudioBusBuffers, AudioBusBuffers__type0, IAudioProcessor, IAudioProcessorTrait,
             IComponent, IComponentTrait, IEditController, IEditControllerTrait, ProcessData,
@@ -32,6 +32,14 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         let info = info.assume_init();
         ensure!(info.cid == vst3::uid(0x72734157, 0x70726f63, 0xa5aeaad8, 0x38fe962c));
         ensure!(CStr::from_ptr(info.name.as_ptr()).to_str()? == rs_meter::NAME);
+        let factory2 = factory
+            .cast::<IPluginFactory2>()
+            .context("missing factory version 2")?;
+        let mut detail = MaybeUninit::<PClassInfo2>::uninit();
+        ensure!(factory2.getClassInfo2(0, detail.as_mut_ptr()) == kResultOk);
+        let detail = detail.assume_init();
+        ensure!(detail.cid == info.cid);
+        ensure!(CStr::from_ptr(detail.version.as_ptr()).to_str()? == env!("CARGO_PKG_VERSION"));
         let mut raw = null_mut();
         ensure!(
             factory.createInstance(info.cid.as_ptr(), IComponent::IID.as_ptr().cast(), &mut raw)

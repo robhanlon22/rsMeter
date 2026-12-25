@@ -13,7 +13,7 @@ fn main() -> anyhow::Result<()> {
     };
     use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
     use raw_window_handle::{AppKitWindowHandle, WindowHandle};
-    use rs_meter::{Meter, Transport};
+    use rs_meter::{Meter, Precision, Transport};
     use rs_meter_editor::{Editor, EditorSize, Session};
     use std::{path::PathBuf, process::Command, ptr::NonNull};
 
@@ -22,6 +22,9 @@ fn main() -> anyhow::Result<()> {
     let app = NSApplication::sharedApplication(mtm);
     app.finishLaunching();
     let mut meter = Meter::default();
+    // Exercise the double-precision path with the f64 reference stimulus.
+    // At window 813 the score is visible in both full and compact views.
+    meter.set_precision(Precision::Double);
     let session = Session::new(meter.monitor());
     let size = session.size();
     let rect = NSRect::new(

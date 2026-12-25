@@ -58,7 +58,7 @@ impl Unit {
             au::AudioComponentRegister(
                 NonNull::from(&mut description),
                 &CFString::from_str("rsAirwindows: rsMeter"),
-                256,
+                rs_meter::AU_VERSION,
                 Some(factory),
             )
         };

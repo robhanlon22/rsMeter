@@ -407,6 +407,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn replay_after_resize_recovers_the_same_score_until_reset() {
+        use rs_meter::{Meter, Precision, Transport};
+
+        let mut meter = Meter::default();
+        meter.prepare(8_000., Precision::Single).unwrap();
+        let session = Session::new(meter.monitor());
+        let mut live = MeterView::new(session.clone());
+        // Vary the period over more than one full reference sweep.
+        for window in 0..1300 {
+            meter.process(
+                Transport::Free,
+                (0..342).map(|i| {
+                    let sign = if (i / (2 + window % 37)) % 2 == 0 {
+                        1.
+                    } else {
+                        -1.
+                    };
+                    [sign * 0.5, -sign * 0.25]
+                }),
+            );
+            assert!(live.sweep.drain(&mut live.reader));
+        }
+        let score = live.sweep.scorer.balance().score;
+        assert!(score.is_some());
+        session.set_size(crate::EditorSize::MIN);
+        let mut reopened = MeterView::new(session.clone());
+        assert_eq!(reopened.sweep.scorer.balance().score, score);
+        assert!(!reopened.sweep.drain(&mut reopened.reader));
+        session.monitor.clear();
+        for view in [&mut live, &mut reopened] {
+            assert!(view.sweep.drain(&mut view.reader));
+            assert_eq!(view.sweep.sequence, 0);
+            assert_eq!(view.sweep.scorer.balance().score, None);
+        }
+    }
+
+    #[test]
     fn balance_indicators_require_a_unique_extreme() {
         assert_eq!(direction([1.; 3], 0), "");
         assert_eq!(direction([0.2, 0.9, 0.3], 1), "−");
