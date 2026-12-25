@@ -65,8 +65,12 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 ```
 
 The [site entry](site/index.html) opens the unified guide. Edit the guide
-and its examples in rsAirwindows. When updating shared Rust code, pin every
-rsAirwindows dependency in [Cargo.toml](Cargo.toml) to the same full commit,
+and its examples in rsAirwindows. The [docs job](.github/workflows/rust.yml)
+stages this entry and Rustdoc in `target/pages/`. Run `node site/verify.mjs`
+on that output to check the README, guide links and analyzer API offline.
+
+When updating shared Rust code, pin every rsAirwindows dependency in
+[Cargo.toml](Cargo.toml) to the same full commit,
 refresh the lockfile and [dependency notices](PORTING.md#updating-dependency-notices),
 and check each affected format. Keep `cargo tree -p rs-meter --edges normal`
 free of UI, SDK and build dependencies.

@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, python, rust]
+        language: [actions, javascript-typescript, python, rust]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
