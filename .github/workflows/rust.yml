@@ -1,0 +1,56 @@
+name: Rust
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux build and display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libfontconfig1-dev libx11-xcb-dev libxcb-xkb-dev \
+            libxkbcommon-x11-dev libxcb-cursor-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxcb-render0-dev libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev \
+            libxkbfile-dev libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libudev-dev libssl-dev pkg-config fonts-dejavu-core xvfb xauth mesa-vulkan-drivers
+      - name: Select the repository toolchain
+        run: rustc --version --verbose
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features
+      - run: cargo doc --locked --workspace --no-deps
+      - run: cargo xtask package
+      - name: Check packaged native plug-ins
+        if: runner.os != 'Linux'
+        run: cargo run --locked -p rs-meter-validation
+      - name: Check AUv3 channel layout, preset and render block
+        if: runner.os == 'macOS'
+        run: cargo run --locked -p rs-meter-auv3 --example auv3_host -- --headless
+      - name: Check packaged native plug-ins and X11 editors
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" cargo run --locked -p rs-meter-validation -- --gui

@@ -1,0 +1,30 @@
+[package]
+name = "rs-meter-au"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dev-dependencies]
+allocation-counter.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rs-meter.workspace = true
+rs-meter-editor.workspace = true
+raw-window-handle.workspace = true
+atomic_refcell.workspace = true
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-app-kit.workspace = true
+objc2-audio-toolbox.workspace = true
+objc2-core-audio-types.workspace = true
+objc2-core-foundation.workspace = true
+libc = "0.2"

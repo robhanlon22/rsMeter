@@ -1,0 +1,66 @@
+[workspace]
+members = ["meter", "editor", "app", "clap", "vst3", "au", "auv3", "xtask", "validation"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT"
+repository = "https://github.com/robhanlon22/rsMeter"
+
+[workspace.dependencies]
+rs-meter = { path = "meter" }
+rs-meter-editor = { path = "editor" }
+gpui = { version = "0.3", default-features = false }
+anyhow = "1"
+raw-window-handle = { version = "0.6", features = ["std"] }
+allocation-counter = "0.8.1"
+atomic_refcell = "0.1"
+clack-extensions = { version = "0.2", features = [
+    "audio-ports", "gui", "latency", "raw-window-handle_06", "state", "track-info",
+] }
+vst3 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSView", "NSResponder", "NSWindow", "objc2-quartz-core",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSBundle", "NSString", "NSGeometry", "NSObject", "NSURL",
+] }
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
+    "std", "AUComponent", "AudioComponent", "AudioUnitProperties", "AUCocoaUIView",
+    "objc2-core-audio-types", "objc2-core-foundation",
+] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["CoreAudioBaseTypes"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std", "CFString", "CFDictionary", "CFNumber", "CFData", "CFArray", "CFURL",
+] }
+
+[profile.dev]
+debug = 0
+strip = "none"
+
+[profile.release]
+strip = "symbols"
+trim-paths = "object"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+missing_docs = "warn"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "warn"
+missing_panics_doc = "warn"
+missing_errors_doc = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+dbg_macro = "warn"
+todo = "warn"

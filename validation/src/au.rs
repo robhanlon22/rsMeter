@@ -1,0 +1,245 @@
+//! Process-local Core Audio registration. Does not install or rescan units.
+use crate::{N, RATES, samples};
+use anyhow::{Context, Result, ensure};
+use libloading::Library;
+use objc2::{msg_send, rc::Retained, runtime::AnyClass};
+use objc2_app_kit::NSView;
+use objc2_audio_toolbox::{
+    self as au, AudioComponentDescription, AudioUnit, AudioUnitCocoaViewInfo,
+    AudioUnitRenderActionFlags,
+};
+use objc2_core_audio_types::{
+    AudioBuffer, AudioStreamBasicDescription, AudioTimeStamp, AudioTimeStampFlags,
+    kAudioFormatFlagIsNonInterleaved, kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
+};
+use objc2_core_foundation::{CFRetained, CFString, CFType};
+use objc2_foundation::{NSObject, NSSize};
+use std::{
+    ffi::CString,
+    mem::MaybeUninit,
+    path::Path,
+    ptr::{NonNull, null_mut},
+};
+
+fn ok(status: i32, action: &str) -> Result<()> {
+    ensure!(status == 0, "{action} returned OSStatus {status}");
+    Ok(())
+}
+
+struct Unit(AudioUnit);
+
+impl Drop for Unit {
+    fn drop(&mut self) {
+        // SAFETY: Own the sole instance handle. The component stays registered.
+        unsafe {
+            au::AudioComponentInstanceDispose(self.0);
+        }
+    }
+}
+
+impl Unit {
+    fn open(path: &Path) -> Result<Self> {
+        // SAFETY: Only load this workspace's trusted local AU. Its factory has
+        // the exact AudioComponentFactoryFunction signature from the SDK.
+        let library = unsafe { Library::new(path) }?;
+        // SAFETY: Our library is mapped for the lifetime of the registration.
+        let factory =
+            unsafe { library.get::<au::AudioComponentFactoryFunction>(b"rsMeterFactory") }?
+                .context("no factory")?;
+        let mut description = AudioComponentDescription {
+            componentType: u32::from_be_bytes(*b"aufx"),
+            componentSubType: u32::from_be_bytes(*b"EOMK"),
+            componentManufacturer: u32::from_be_bytes(*b"rsAw"),
+            componentFlags: 0,
+            componentFlagsMask: 0,
+        };
+        // SAFETY: Core Audio copies the description and retains the factory.
+        let component = unsafe {
+            au::AudioComponentRegister(
+                NonNull::from(&mut description),
+                &CFString::from_str("rsAirwindows: rsMeter"),
+                256,
+                Some(factory),
+            )
+        };
+        ensure!(!component.is_null(), "AudioComponentRegister");
+        // The SDK has no process-local unregister. Keep the code loaded until exit.
+        std::mem::forget(library);
+        let mut unit = null_mut();
+        ok(
+            // SAFETY: Live component and writable output slot.
+            unsafe { au::AudioComponentInstanceNew(component, NonNull::from(&mut unit)) },
+            "AudioComponentInstanceNew",
+        )?;
+        ensure!(!unit.is_null());
+        Ok(Self(unit))
+    }
+
+    unsafe fn get<T>(&self, property: u32) -> Result<T> {
+        let mut value = MaybeUninit::<T>::uninit();
+        let mut size = size_of::<T>() as u32;
+        ok(
+            // SAFETY: Callers supply the matching SDK type. Both outputs live through the call.
+            unsafe {
+                au::AudioUnitGetProperty(
+                    self.0,
+                    property,
+                    0,
+                    0,
+                    NonNull::from(&mut value).cast(),
+                    NonNull::from(&mut size),
+                )
+            },
+            "AudioUnitGetProperty",
+        )?;
+        ensure!(size as usize == size_of::<T>());
+        // SAFETY: A successful read initialized exactly one value.
+        Ok(unsafe { value.assume_init() })
+    }
+
+    unsafe fn set<T>(&self, property: u32, scope: u32, value: &T) -> Result<()> {
+        ok(
+            // SAFETY: This method only receives an initialized, matching SDK property type.
+            unsafe {
+                au::AudioUnitSetProperty(
+                    self.0,
+                    property,
+                    scope,
+                    0,
+                    std::ptr::from_ref(value).cast(),
+                    size_of_val(value) as u32,
+                )
+            },
+            "AudioUnitSetProperty",
+        )
+    }
+
+    fn render<T: Copy>(&self, rate: f64, mut samples: [[T; N]; 2]) -> Result<[[T; N]; 2]> {
+        #[repr(C)]
+        struct List {
+            count: u32,
+            buffers: [AudioBuffer; 2],
+        }
+        let width = size_of::<T>() as u32;
+        let format = AudioStreamBasicDescription {
+            mSampleRate: rate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: width,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: width,
+            mChannelsPerFrame: 2,
+            mBitsPerChannel: width * 8,
+            mReserved: 0,
+        };
+        let mut list = List {
+            count: 2,
+            buffers: samples.each_mut().map(|c| AudioBuffer {
+                mNumberChannels: 1,
+                mDataByteSize: width * N as u32,
+                mData: c.as_mut_ptr().cast(),
+            }),
+        };
+        let mut flags = AudioUnitRenderActionFlags::empty();
+        // SAFETY: The SDK timestamp contains only numeric fields.
+        let mut stamp: AudioTimeStamp = unsafe { std::mem::zeroed() };
+        stamp.mFlags = AudioTimeStampFlags::SampleTimeValid;
+        // SAFETY: Called for f32 and f64, with two valid planar channels and the
+        // matching input/output descriptions. Only the audio unit borrows them here.
+        unsafe {
+            for scope in [au::kAudioUnitScope_Input, au::kAudioUnitScope_Output] {
+                self.set(au::kAudioUnitProperty_StreamFormat, scope, &format)?;
+            }
+            ok(au::AudioUnitInitialize(self.0), "initialize")?;
+            ok(
+                au::AudioUnitProcess(
+                    self.0,
+                    &mut flags,
+                    NonNull::from(&mut stamp),
+                    N as u32,
+                    NonNull::from(&mut list).cast(),
+                ),
+                "process",
+            )?;
+            ok(au::AudioUnitUninitialize(self.0), "uninitialize")?;
+        }
+        Ok(samples)
+    }
+
+    fn view(&self, path: &Path) -> Result<()> {
+        let parent = crate::mac::Window::new()?;
+        // SAFETY: The CocoaUI property transfers one retained URL and class name.
+        let (url, name) = unsafe {
+            let info: AudioUnitCocoaViewInfo = self.get(au::kAudioUnitProperty_CocoaUI)?;
+            (
+                CFRetained::from_raw(info.mCocoaAUViewBundleLocation),
+                CFRetained::from_raw(info.mCocoaAUViewClass[0]),
+            )
+        };
+        ensure!(
+            url.to_file_path()
+                .context("invalid bundle URL")?
+                .canonicalize()?
+                == path
+                    .ancestors()
+                    .nth(3)
+                    .context("missing bundle")?
+                    .canonicalize()?
+        );
+        let name = CString::new(name.to_string())?;
+        let class = AnyClass::get(&name).context("Cocoa view class missing")?;
+        // SAFETY: The registered class implements AUCocoaUIBase and returns a
+        // retained NSObject from new. The unit remains live for every view.
+        let factory: Retained<NSObject> = unsafe { msg_send![class, new] };
+        for _ in 0..2 {
+            let wanted = NSSize::new(640., 360.);
+            // SAFETY: The Cocoa factory accepts this AudioUnit and a by-value NSSize.
+            let view: Option<Retained<NSView>> =
+                unsafe { msg_send![&*factory, uiViewForAudioUnit: self.0, withSize: wanted] };
+            let view = view.context("AU did not create a view")?;
+            view.setFrameSize(wanted);
+            parent.parent.addSubview(&view);
+            parent.verify(&view)?;
+            parent.resize(480., 315.);
+            parent.verify(&view)?;
+            view.removeFromSuperview();
+            parent.detached()?;
+            parent.resize(640., 360.);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
+    let unit = Unit::open(path)?;
+    // SAFETY: These types correspond to the indicated global SDK properties.
+    // ClassInfo transfers one retained property list to the caller.
+    unsafe {
+        let latency: f64 = unit.get(au::kAudioUnitProperty_Latency)?;
+        ensure!(latency == 0.);
+        let pointer: NonNull<CFType> = unit.get(au::kAudioUnitProperty_ClassInfo)?;
+        let preset = CFRetained::from_raw(pointer);
+        unit.set(au::kAudioUnitProperty_ClassInfo, 0, &pointer)?;
+        drop(preset);
+    }
+    for &rate in RATES {
+        let double = samples();
+        let single = double.map(|c| c.map(|s| s as f32));
+        ensure!(
+            unit.render(rate, single)?.map(|c| c.map(f32::to_bits))
+                == single.map(|c| c.map(f32::to_bits))
+        );
+        ensure!(
+            unit.render(rate, double)?.map(|c| c.map(f64::to_bits))
+                == double.map(|c| c.map(f64::to_bits))
+        );
+    }
+    if gui {
+        unit.view(path)?;
+    }
+    println!(
+        "AU passed at {} rates in both precisions. Window checks {gui}",
+        RATES.len()
+    );
+    Ok(())
+}

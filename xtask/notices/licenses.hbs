@@ -1,0 +1,14 @@
+Third-party Rust dependencies of rsMeter
+
+Generated from Cargo.lock with cargo-about. See THIRD_PARTY.md for the
+Airwindows credits and notices for adapted code.
+
+{{#each licenses}}
+{{{name}}}
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}   {{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{{crate.name}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
