@@ -13,9 +13,8 @@ use objc2_core_audio_types::{
     kAudioFormatFlagIsNonInterleaved, kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
 };
 use objc2_core_foundation::{CFRetained, CFString, CFType};
-use objc2_foundation::{NSObject, NSSize};
+use objc2_foundation::{NSBundle, NSObject, NSSize};
 use std::{
-    ffi::CString,
     mem::MaybeUninit,
     path::Path,
     ptr::{NonNull, null_mut},
@@ -166,8 +165,7 @@ impl Unit {
         Ok(samples)
     }
 
-    fn view(&self, path: &Path) -> Result<()> {
-        let parent = crate::mac::Window::new()?;
+    fn cocoa_factory(&self, path: &Path) -> Result<&'static AnyClass> {
         // SAFETY: The CocoaUI property transfers one retained URL and class name.
         let (url, name) = unsafe {
             let info: AudioUnitCocoaViewInfo = self.get(au::kAudioUnitProperty_CocoaUI)?;
@@ -186,8 +184,17 @@ impl Unit {
                     .context("missing bundle")?
                     .canonicalize()?
         );
-        let name = CString::new(name.to_string())?;
-        let class = AnyClass::get(&name).context("Cocoa view class missing")?;
+        // Hosts can resolve the class through the advertised NSBundle. A
+        // process-wide lookup also finds classes with no bundle, masking a
+        // broken editor even when the factory itself works.
+        let bundle = NSBundle::bundleWithURL(url.as_ref()).context("invalid Cocoa bundle")?;
+        bundle
+            .classNamed(name.as_ref())
+            .context("Cocoa view factory missing from AU bundle")
+    }
+
+    fn view(&self, class: &AnyClass) -> Result<()> {
+        let parent = crate::mac::Window::new()?;
         // SAFETY: The registered class implements AUCocoaUIBase and returns a
         // retained NSObject from new. The unit remains live for every view.
         let factory: Retained<NSObject> = unsafe { msg_send![class, new] };
@@ -234,8 +241,9 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
                 == double.map(|c| c.map(f64::to_bits))
         );
     }
+    let factory = unit.cocoa_factory(path)?;
     if gui {
-        unit.view(path)?;
+        unit.view(factory)?;
     }
     println!(
         "AU passed at {} rates in both precisions. Window checks {gui}",

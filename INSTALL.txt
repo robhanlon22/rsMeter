@@ -1,4 +1,4 @@
-rsMeter 0.3.0
+rsMeter 0.3.1
 
 Chris Johnson created Airwindows Meter. Support his work at
 https://www.patreon.com/airwindows

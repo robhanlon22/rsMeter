@@ -234,7 +234,7 @@ pub(super) unsafe extern "C" fn get(
                 )
             }
             au::kAudioUnitProperty_SampleRate => write(output, setup.formats[bus].rate),
-            au::kAudioUnitProperty_CocoaUI => write(output, view::info()?),
+            au::kAudioUnitProperty_CocoaUI => write(output, view::info()),
             au::kAudioUnitProperty_HostCallbacks => write(output, setup.host),
             au::kAudioUnitProperty_StreamFormat => write(output, stream(setup.formats[bus])),
             au::kAudioUnitProperty_ElementCount => write(output, 1u32),

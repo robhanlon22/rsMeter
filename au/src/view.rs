@@ -2,22 +2,19 @@
 //! by AppKit to a read-only session. It is never used by a render selector.
 use crate::{BUSY, Status};
 use objc2::{
-    ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
+    DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send, rc::Retained,
 };
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
-use objc2_audio_toolbox::{self as au, AUCocoaUIBase, AudioUnit, AudioUnitCocoaViewInfo};
+use objc2_audio_toolbox::{AudioUnit, AudioUnitCocoaViewInfo};
 use objc2_core_foundation::{CFRetained, CFString, CFURL};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSBundle, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use raw_window_handle::{AppKitWindowHandle, WindowHandle};
 use rs_meter_editor::{Editor, EditorSize, Session};
 use std::{
     cell::RefCell,
     collections::HashMap,
-    ffi::{CStr, OsStr},
-    mem::MaybeUninit,
-    os::unix::ffi::OsStrExt,
-    path::Path,
-    ptr::NonNull,
+    panic::catch_unwind,
+    ptr::{NonNull, null_mut},
     sync::{LazyLock, Mutex},
 };
 
@@ -38,63 +35,34 @@ pub(super) fn unregister(unit: AudioUnit) -> Status {
 
 #[expect(
     unsafe_code,
-    reason = "Locate the image containing the AU factory via dladdr"
+    reason = "Ask Foundation for the AU factory's owning bundle"
 )]
-pub(super) fn info() -> Result<AudioUnitCocoaViewInfo, i32> {
-    // A runtime-registered class need not have an NSBundle. Resolve the Mach-O
-    // image containing our own factory, independent of the host's application.
-    let mut image = MaybeUninit::uninit();
-    // SAFETY: factory is a live symbol in this image and image is writable.
-    if unsafe { libc::dladdr(crate::factory as *const _, image.as_mut_ptr()) } == 0 {
-        return Err(au::kAudioUnitErr_InvalidProperty);
+pub(super) fn info() -> AudioUnitCocoaViewInfo {
+    let factory = class!(RSMeterCocoaFactory);
+    // SAFETY: factory.m defines the class in this loaded Audio Unit image.
+    let bundle = unsafe { NSBundle::bundleForClass(factory) };
+    let url = CFRetained::<CFURL>::from(&*bundle.bundleURL());
+    let name = CFString::from_str(&factory.name().to_string_lossy());
+    AudioUnitCocoaViewInfo {
+        mCocoaAUViewBundleLocation: CFRetained::into_raw(url),
+        mCocoaAUViewClass: [CFRetained::into_raw(name)],
     }
-    // SAFETY: dladdr succeeded and the image remains loaded for this call.
-    let path = unsafe { CStr::from_ptr(image.assume_init().dli_fname) };
-    let bundle = Path::new(OsStr::from_bytes(path.to_bytes()))
-        .ancestors()
-        .nth(3)
-        .and_then(CFURL::from_directory_path)
-        .ok_or(au::kAudioUnitErr_InvalidPropertyValue)?;
-    let class = CFString::from_str(&RSMeterCocoaFactory::class().name().to_string_lossy());
-    Ok(AudioUnitCocoaViewInfo {
-        mCocoaAUViewBundleLocation: CFRetained::into_raw(bundle),
-        mCocoaAUViewClass: [CFRetained::into_raw(class)],
-    })
 }
 
-define_class!(
-    // SAFETY: NSObject has no subclass requirements. Use a module-specific
-    // class name so other plug-ins can coexist in the same host.
-    #[unsafe(super = NSObject)]
-    #[name = "RSMeterCocoaFactory"]
-    struct RSMeterCocoaFactory;
-
-    // SAFETY: NSObject implements the base protocol.
-    unsafe impl NSObjectProtocol for RSMeterCocoaFactory {
-        #[unsafe(method_id(description))]
-        fn description(&self) -> Retained<NSString> {
-            NSString::from_str(rs_meter::NAME)
-        }
-    }
-
-    // SAFETY: The AU Cocoa protocol defines interfaceVersion and the view
-    // factory method below. Version zero is the current Cocoa AU interface.
-    unsafe impl AUCocoaUIBase for RSMeterCocoaFactory {
-        #[unsafe(method(interfaceVersion))]
-        fn interface_version(&self) -> u32 {
-            0
-        }
-    }
-
-    impl RSMeterCocoaFactory {
-        // SAFETY: The selector takes an AudioUnit and NSSize by value and returns
-        // an autoreleased NSView. objc2 manages the return's ownership.
-        #[unsafe(method_id(uiViewForAudioUnit:withSize:))]
-        fn view(&self, unit: AudioUnit, _: NSSize) -> Option<Retained<NSView>> {
-            create_view(unit)
-        }
-    }
-);
+// The AudioUnit is only a registry key. Transfer one retained view to ARC,
+// or return nil on failure without unwinding through the host.
+#[expect(
+    unsafe_code,
+    reason = "Entry point for the bundled AUCocoaUIBase factory"
+)]
+#[unsafe(export_name = "rsMeterCreateCocoaView")]
+extern "C" fn cocoa_view(unit: AudioUnit) -> *mut NSView {
+    let key = unit.addr();
+    catch_unwind(|| create_view(key))
+        .ok()
+        .flatten()
+        .map_or(null_mut(), Retained::into_raw)
+}
 
 struct ViewState {
     session: Session,
@@ -159,9 +127,9 @@ define_class!(
     unsafe_code,
     reason = "Initialize the AppKit view through its superclass"
 )]
-fn create_view(unit: AudioUnit) -> Option<Retained<NSView>> {
+fn create_view(key: usize) -> Option<Retained<NSView>> {
     let main = MainThreadMarker::new()?;
-    let session = SESSIONS.lock().ok()?.get(&unit.addr())?.clone();
+    let session = SESSIONS.lock().ok()?.get(&key)?.clone();
     let size = session.size();
     let frame = NSRect::new(
         NSPoint::ZERO,
