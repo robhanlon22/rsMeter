@@ -126,23 +126,37 @@ fn transport(event: &TransportEvent) -> Transport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap_sys::audio_buffer::clap_audio_buffer;
-    use std::ptr::null_mut;
+    use clack_host::prelude::{
+        AudioPortBuffer, AudioPortBufferType, AudioPorts, InputAudioBuffers, InputChannel,
+        OutputAudioBuffers,
+    };
 
     const N: usize = 1882;
 
     fn run(
         processor: &mut Processor,
-        input: clap_audio_buffer,
-        output: &mut clap_audio_buffer,
+        source: Option<InputAudioBuffers<'_>>,
+        mut destination: OutputAudioBuffers<'_>,
+        constant_mask: u64,
         transport: Option<&TransportEvent>,
         events: &InputEvents<'_>,
     ) {
+        assert_eq!(destination.frames_count(), Some(N as u32));
+        let outputs = destination.as_raw_buffers();
+        // Copy the host's descriptor so we can specify the exact mask. For an
+        // in-place process call the two descriptors share their channel data.
+        let mut input = match source {
+            Some(ref source) => {
+                assert_eq!(source.frames_count(), Some(N as u32));
+                source.as_raw_buffers()[0]
+            }
+            None => outputs[0],
+        };
+        input.constant_mask = constant_mask;
         let inputs = [input];
-        // SAFETY: Both cases below keep both stereo buffers valid for N frames
-        // throughout the call. In-place channels use identical input/output pointers.
-        let audio =
-            unsafe { Audio::from_raw_buffers(&inputs, std::slice::from_mut(output), N as u32) };
+        // SAFETY: Clack owns the port descriptors and borrows their channels
+        // for this call. The N-frame inputs and outputs are disjoint or identical.
+        let audio = unsafe { Audio::from_raw_buffers(&inputs, outputs, N as u32) };
         let process = Process {
             transport,
             steady_time: Some(0),
@@ -156,7 +170,7 @@ mod tests {
             processor.process(process, audio, events).unwrap();
         });
         assert_eq!(counts.count_total, 0);
-        assert_eq!(output.constant_mask, input.constant_mask);
+        assert_eq!(outputs[0].constant_mask, constant_mask);
     }
 
     #[test]
@@ -170,24 +184,24 @@ mod tests {
         let mut left = [f32::from_bits(0x7fc0_0123); N];
         let mut right = [-0.0_f32; N];
         let mut out = [[1.0_f32; N]; 2];
-        let mut a = [left.as_mut_ptr(), right.as_mut_ptr()];
-        let mut b = out.each_mut().map(|c| c.as_mut_ptr());
-        let input = clap_audio_buffer {
-            data32: a.as_mut_ptr(),
-            data64: null_mut(),
-            channel_count: 2,
+        let mut inputs = AudioPorts::with_capacity(2, 1);
+        let mut outputs = AudioPorts::with_capacity(2, 1);
+        let input = inputs.with_input_buffers([AudioPortBuffer {
             latency: 0,
-            constant_mask: 3,
-        };
-        let mut output = clap_audio_buffer {
-            data32: b.as_mut_ptr(),
-            constant_mask: 0,
-            ..input
-        };
+            channels: AudioPortBufferType::f32_input_only([
+                InputChannel::constant(&mut left),
+                InputChannel::constant(&mut right),
+            ]),
+        }]);
+        let output = outputs.with_output_buffers([AudioPortBuffer {
+            latency: 0,
+            channels: AudioPortBufferType::f32_output_only(out.each_mut().map(|c| &mut c[..])),
+        }]);
         run(
             &mut processor,
-            input,
-            &mut output,
+            Some(input),
+            output,
+            3,
             None,
             &InputEvents::empty(),
         );
@@ -206,18 +220,11 @@ mod tests {
         };
         let mut data = [[0.25_f64; N]; 2];
         data[1][0] = 1.;
-        let mut buffers = data.each_mut().map(|c| c.as_mut_ptr());
-        let input = clap_audio_buffer {
-            data32: null_mut(),
-            data64: buffers.as_mut_ptr(),
-            channel_count: 2,
+        let mut outputs = AudioPorts::with_capacity(2, 1);
+        let output = outputs.with_output_buffers([AudioPortBuffer {
             latency: 0,
-            constant_mask: 1,
-        };
-        let mut output = clap_audio_buffer {
-            constant_mask: 0,
-            ..input
-        };
+            channels: AudioPortBufferType::f64_output_only(data.each_mut().map(|c| &mut c[..])),
+        }]);
         // SAFETY: All-zero numeric fields and flags are valid. Fill the typed
         // header before offering this event to the CLAP event list.
         let mut stopped: TransportEvent = unsafe { std::mem::zeroed() };
@@ -231,8 +238,9 @@ mod tests {
         };
         run(
             &mut processor,
-            input,
-            &mut output,
+            None,
+            output,
+            1,
             Some(&stopped),
             &InputEvents::from_buffer(&[start]),
         );

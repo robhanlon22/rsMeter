@@ -1932,6 +1932,7 @@ express Statement of Purpose.
 
 ISC License
   libloading 0.8.9   https://github.com/nagisa/rust_libloading/
+  libloading 0.9.1   https://github.com/nagisa/rust_libloading/
 
 Copyright © 2015, Simonas Kazlauskas
 
@@ -5958,7 +5959,9 @@ DEALINGS IN THE SOFTWARE.
 
 MIT License
   x11rb-protocol 0.13.2   https://github.com/psychon/x11rb
+  x11rb-protocol 0.14.0   https://github.com/psychon/x11rb
   x11rb 0.13.2   https://github.com/psychon/x11rb
+  x11rb 0.14.0   https://github.com/psychon/x11rb
 
 Copyright 2019 x11rb Contributers
 
