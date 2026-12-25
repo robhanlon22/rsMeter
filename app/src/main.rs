@@ -4,7 +4,16 @@
 mod input;
 mod standalone;
 
+fn title() -> String {
+    format!("{} {}", rs_meter::NAME, env!("CARGO_PKG_VERSION_MAJOR"))
+}
+
 fn main() {
+    let path = std::env::args_os().nth(1);
+    if path.as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!("{}", title());
+        return;
+    }
     // Mesa's lavapipe can report a successful Vulkan present to a permanently
     // black X11 window. Let GPUI use hardware Vulkan or Mesa GL on X11. Respect
     // explicit driver choices. A plug-in must never change the DAW environment.
@@ -31,5 +40,5 @@ fn main() {
             std::env::set_var("VK_LOADER_DRIVERS_DISABLE", "lvp_icd*")
         };
     }
-    standalone::run();
+    standalone::run(path.map(Into::into));
 }

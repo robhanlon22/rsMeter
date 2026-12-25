@@ -1,9 +1,7 @@
 //! Host-owned callbacks and the negotiated AUv2 configuration.
 use crate::{BUSY, Plugin, guard};
-use objc2_audio_toolbox::{
-    self as au, AURenderCallbackStruct, AudioUnitConnection, AudioUnitRenderActionFlags as Flags,
-};
-use objc2_core_audio_types::{AudioBufferList, AudioTimeStamp};
+use airwindows_au_core::{Handler, Proc, Source};
+use objc2_audio_toolbox as au;
 use rs_meter::{Precision, Transport};
 use std::{ffi::c_void, ptr::null_mut};
 
@@ -11,53 +9,6 @@ use std::{ffi::c_void, ptr::null_mut};
 pub(super) struct Format {
     pub(super) rate: f64,
     pub(super) precision: Precision,
-}
-
-// Unlike a Rust reference, the host's opaque callback context may be null.
-type Proc = unsafe extern "C" fn(
-    *mut c_void,
-    *mut Flags,
-    *const AudioTimeStamp,
-    u32,
-    u32,
-    *mut AudioBufferList,
-) -> i32;
-
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct Callback {
-    function: Option<Proc>,
-    context: *mut c_void,
-}
-
-const _: () = assert!(
-    size_of::<Callback>() == size_of::<AURenderCallbackStruct>(),
-    "callback layout must match the SDK"
-);
-
-#[derive(Clone, Copy)]
-pub(super) struct Handler {
-    pub(super) function: Proc,
-    pub(super) context: *mut c_void,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Source {
-    None,
-    Callback(Handler),
-    Connection(AudioUnitConnection),
-}
-
-impl From<Callback> for Source {
-    fn from(callback: Callback) -> Self {
-        match callback.function {
-            Some(function) => Self::Callback(Handler {
-                function,
-                context: callback.context,
-            }),
-            None => Self::None,
-        }
-    }
 }
 
 pub(super) struct Setup {

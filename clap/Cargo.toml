@@ -14,11 +14,11 @@ workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+airwindows-clap-core.workspace = true
 clack-plugin = "0.2"
 clack-extensions = { workspace = true, features = ["clack-plugin"] }
 rs-meter.workspace = true
 rs-meter-editor.workspace = true
-raw-window-handle.workspace = true
 
 [dev-dependencies]
 allocation-counter.workspace = true

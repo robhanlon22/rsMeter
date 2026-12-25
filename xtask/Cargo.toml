@@ -11,8 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+airwindows-build.workspace = true
+airwindows-packaging = { workspace = true, features = ["desktop"] }
 anyhow.workspace = true
 rs-meter.workspace = true
-
-[target.'cfg(target_os = "macos")'.dependencies]
-tiny-skia = "0.12"

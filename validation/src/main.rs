@@ -7,40 +7,60 @@ mod au;
     reason = "Load the test CLAP library and lend a native window"
 )]
 mod clap;
-#[cfg(target_os = "macos")]
-#[expect(unsafe_code, reason = "Construct an AppKit test window")]
-mod mac;
-#[cfg(target_os = "macos")]
-use mac::Window;
-#[cfg(target_os = "linux")]
-mod x11;
-#[cfg(target_os = "linux")]
-use x11::Window;
-#[cfg(windows)]
-#[expect(unsafe_code, reason = "Construct a Win32 test window")]
-mod win;
-#[cfg(windows)]
-use win::Window;
 #[expect(unsafe_code, reason = "Exercise the VST3 module and COM interfaces")]
 mod vst;
 
-use anyhow::Result;
-use std::path::PathBuf;
+use airwindows_host_kit::Window;
+use anyhow::{Context, Result, ensure};
+use std::{path::PathBuf, process::Command};
 
 mod input;
 use input::{N, RATES, samples};
 
+// Expected host-visible values are independent of the code under test.
+const NAME: &str = "rsMeter";
+const VENDOR: &str = "rsAirwindows";
+const BUILD: &str = env!("CARGO_PKG_VERSION_MAJOR");
+
+fn editor_parent() -> Result<Window> {
+    Window::new(640, 360)
+}
+
+// Exclude the changing rate label. This must detect both the first reading at
+// 44.1 kHz and the cleared plot before a full window has elapsed at 192 kHz.
+#[cfg(target_os = "linux")]
+const PLOT: (i16, i16, u16, u16) = (98, 40, 542, 320);
+
 fn main() -> Result<()> {
-    let gui = std::env::args().skip(1).any(|arg| arg == "--gui");
+    let mut gui = false;
+    let mut debug = false;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--gui" => gui = true,
+            "--debug" => debug = true,
+            _ => anyhow::bail!("unknown verification option {arg}"),
+        }
+    }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../dist")
+        .join(if debug { "../dist/debug" } else { "../dist" })
         .canonicalize()?;
     #[cfg(target_os = "macos")]
-    let native = |ext| root.join(format!("rsMeter.{ext}/Contents/MacOS/rsMeter"));
+    airwindows_host_kit::DesktopBundles {
+        name: NAME,
+        identifier: "com.github.robhanlon22.rsMeter",
+        number: BUILD,
+        au_subtype: "EOMK",
+        auv3_subtype: "EOM3",
+        factory: "rsMeterFactory",
+        controller: Some("RSMeterViewController"),
+    }
+    .check(&root)?;
+    #[cfg(target_os = "macos")]
+    let native = |ext| root.join(format!("{NAME}.{ext}/Contents/MacOS/{NAME}"));
     #[cfg(not(target_os = "macos"))]
     let native = |ext: &str| {
         if ext == "clap" {
-            return root.join("rsMeter.clap");
+            return root.join(format!("{NAME}.clap"));
         }
         let (system, suffix) = if cfg!(windows) {
             ("win", "vst3")
@@ -52,9 +72,22 @@ fn main() -> Result<()> {
             arch => arch,
         };
         root.join(format!(
-            "rsMeter.vst3/Contents/{arch}-{system}/rsMeter.{suffix}"
+            "{NAME}.vst3/Contents/{arch}-{system}/{NAME}.{suffix}"
         ))
     };
+    #[cfg(target_os = "macos")]
+    let app = native("app");
+    #[cfg(not(target_os = "macos"))]
+    let app = root.join(format!("{NAME}{}", std::env::consts::EXE_SUFFIX));
+    let version = Command::new(&app)
+        .arg("--version")
+        .output()
+        .with_context(|| format!("starting {}", app.display()))?;
+    ensure!(
+        version.status.success()
+            && std::str::from_utf8(&version.stdout)?.trim_end() == format!("{NAME} {BUILD}"),
+        "expected {NAME} {BUILD}, got {version:?}"
+    );
     clap::check(&native("clap"), gui)?;
     vst::check(&native("vst3"), gui)?;
     #[cfg(target_os = "macos")]

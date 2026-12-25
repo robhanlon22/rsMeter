@@ -17,17 +17,20 @@ stereo track or your mix bus. It passes the samples through unchanged and
 adds zero latency. You can also open a WAV or monitor an input in the
 standalone app.
 
-[Manual](https://robhanlon22.github.io/rsMeter/) ·
-[Get started](https://robhanlon22.github.io/rsMeter/start/) ·
+[Manual](https://robhanlon22.github.io/rsAirwindows/meter/) ·
+[Get started](https://robhanlon22.github.io/rsAirwindows/meter/start/) ·
+[Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![rsMeter showing zero-crossing, peak and slew measurements from a stereo test signal](docs/rsMeter.png)
+![rsMeter showing zero-crossing, peak and slew measurements from a stereo test signal](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
 
 The analyzer, scoring and display are written in Rust. The plug-ins and
 standalone app draw the same [GPUI](https://gpui.rs) view. rsMeter shares
-the native plug-in window code with [rsAirwindows](https://github.com/robhanlon22/rsAirwindows)
-and has its own build, plug-in IDs and releases. It needs no JUCE checkout,
-original Meter binary or plug-in SDK submodules.
+the native window, plug-in adapters and build tools with
+[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) and has its own
+plug-in IDs and releases. The analyzer has no runtime dependencies. You can
+build every format without a JUCE checkout, original Meter binary or SDK
+submodules.
 
 ## Read the sweep
 
@@ -58,10 +61,15 @@ each pass and play the same passage.
 
 ## Build
 
-For a prebuilt ZIP, sign in to GitHub, open a successful
-[Rust build on main](https://github.com/robhanlon22/rsMeter/actions/workflows/rust.yml?query=branch%3Amain+event%3Apush)
-and look under **Artifacts**. Builds expire after seven days. Extract the
-whole archive and follow [INSTALL.txt](INSTALL.txt).
+For a numbered build, download `rsMeter-N.tar.gz` from the
+[latest release](https://github.com/robhanlon22/rsMeter/releases/latest)
+and extract it. The app and plug-ins report that release number. Git
+clones and GitHub’s automatic source archives use development version 0.
+
+For a prebuilt ZIP, sign in to GitHub and check **Artifacts** on a successful
+[manual build on main](https://github.com/robhanlon22/rsMeter/actions/workflows/rust.yml?query=branch%3Amain+event%3Aworkflow_dispatch).
+ZIPs expire after seven days. Extract the entire archive and follow
+[INSTALL.txt](INSTALL.txt).
 
 Use [rustup](https://rustup.rs/) and the native build tools for your platform.
 [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.101.0 for this
@@ -69,14 +77,14 @@ checkout. On macOS use the Xcode command line tools. On Windows use the
 MSVC C++ build tools and Windows SDK. On Ubuntu install the packages in
 the [Linux build step](.github/workflows/rust.yml).
 
+In the extracted folder or at the root of a clone, run
+
 ```sh
-git clone https://github.com/robhanlon22/rsMeter.git
-cd rsMeter
 cargo xtask package
 ```
 
-The first build downloads the locked crates and the pinned
-`airwindows-gpui` source. The command builds for the current machine in
+The first build downloads the locked crates, including one pinned revision
+of rsAirwindows. The command builds for the current machine in
 `dist/` and leaves plug-in search paths alone. To pick a format, run
 `cargo xtask package clap`, `vst3`, `app` or, on macOS, `au`. Append
 `--debug` for a development build in `dist/debug/`.
@@ -84,7 +92,9 @@ The first build downloads the locked crates and the pinned
 ## Run the app
 
 Open `dist/rsMeter.app` on macOS, `dist/rsMeter.exe` on Windows or
-`dist/rsMeter` on Linux. For a quick development run with a file, use
+`dist/rsMeter` on Linux. The window title shows the build number.
+Run the executable with `--version` to print it without opening a window.
+For a quick development run with a file, use
 `cargo run --locked -p rs-meter-app -- path/to/file.wav`.
 
 Drop a WAV on the window or choose **Open WAV**. The file advances at
@@ -117,11 +127,14 @@ Reopen your DAW, rescan if necessary and look for **rsMeter** under
 
 ## Verify and contribute
 
-Run `cargo xtask check` and `cargo xtask test` for lint and reference
-comparisons. After packaging, use `cargo xtask verify --gui` to open the
-plug-ins in a small native host. The [contributor guide](CONTRIBUTING.md)
-lists prerequisites. See [porting notes](PORTING.md) for the original
-measurements, differences, test coverage and limits.
+Run `cargo xtask check` for lint. In a full clone, `cargo xtask test`
+compares the Rust port with the original C++ and recorded measurements.
+In a source archive, `cargo test --locked --workspace --all-features`
+uses the recorded measurements. After packaging, use
+`cargo xtask verify --gui` to open the plug-ins in a small native host.
+The [contributor guide](CONTRIBUTING.md) lists prerequisites. See
+[porting notes](PORTING.md) for the original measurements, differences,
+test coverage and limits.
 
 Released under the [MIT license](LICENSE). See [credits](THIRD_PARTY.md)
 and [dependency notices](DEPENDENCIES.txt).

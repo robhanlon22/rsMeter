@@ -201,8 +201,7 @@ impl Render for Standalone {
     }
 }
 
-pub(super) fn run() {
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
+pub(super) fn run(path: Option<PathBuf>) {
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
         let (open, close, quit) = if cfg!(target_os = "macos") {
@@ -243,7 +242,7 @@ pub(super) fn run() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(360.), px(80. + FOOTER))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some(NAME.into()),
+                    title: Some(crate::title().into()),
                     ..Default::default()
                 }),
                 ..Default::default()

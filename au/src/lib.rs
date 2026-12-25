@@ -9,6 +9,7 @@ mod setup;
 mod state;
 mod view;
 
+use airwindows_au_core::Listeners;
 use atomic_refcell::AtomicRefCell;
 use objc2_audio_toolbox::{
     self as au, AudioComponentDescription, AudioComponentPlugInInterface, AudioUnit,
@@ -55,7 +56,7 @@ struct Plugin {
     bypass: AtomicBool,
     setup: AtomicRefCell<setup::Setup>,
     engine: AtomicRefCell<render::Engine>,
-    listeners: AtomicRefCell<Vec<properties::Listener>>,
+    listeners: Listeners,
     last_error: AtomicI32,
 }
 
@@ -98,7 +99,7 @@ impl Plugin {
                 meter,
                 buffers: None,
             }),
-            listeners: AtomicRefCell::new(Vec::new()),
+            listeners: Listeners::default(),
             last_error: AtomicI32::new(0),
         }
     }

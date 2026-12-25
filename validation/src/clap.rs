@@ -1,14 +1,13 @@
 //! CLAP descriptor, extensions, state streams, pass-through, and editor lifecycle.
-use crate::{N, RATES, samples};
+use crate::{BUILD, N, NAME, RATES, VENDOR, samples};
 use anyhow::{Context, Result, ensure};
 use clack_extensions::{
     audio_ports::{AudioPortFlags, AudioPortInfoBuffer, AudioPortType, PluginAudioPorts},
-    gui::{GuiSize, PluginGui},
+    gui::{AspectRatioStrategy, GuiConfiguration, GuiSize, PluginGui},
     latency::PluginLatency,
     state::PluginState,
 };
 use clack_host::prelude::*;
-use rs_meter::{ID, NAME, VENDOR};
 use std::path::Path;
 
 struct Host;
@@ -27,14 +26,14 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     let plugin = descriptors.next().context("missing CLAP descriptor")?;
     ensure!(descriptors.next().is_none());
     let id = plugin.id().context("no ID")?;
-    ensure!(id.to_str()? == ID && plugin.name().context("no name")?.to_str()? == NAME);
+    ensure!(id == c"rsAirwindows.Meter" && plugin.name().context("no name")?.to_str()? == NAME);
     ensure!(plugin.vendor().context("no vendor")?.to_str()? == VENDOR);
-    ensure!(plugin.version().context("no version")?.to_str()? == env!("CARGO_PKG_VERSION"));
+    ensure!(plugin.version().context("no version")?.to_str()? == BUILD);
     let info = HostInfo::new(
         "rsMeter verification",
         VENDOR,
         env!("CARGO_PKG_REPOSITORY"),
-        "1",
+        BUILD,
     )?;
     let mut instance = PluginInstance::<Host>::new(|()| (), |_| (), &entry, id, &info)?;
     {
@@ -61,7 +60,28 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         let editor = handle.get_extension::<PluginGui>().context("missing GUI")?;
         let api = editor.get_preferred_api(&handle).context("no window API")?;
         ensure!(editor.is_api_supported(&handle, api) && !api.is_floating);
+        ensure!(!editor.is_api_supported(
+            &handle,
+            GuiConfiguration {
+                is_floating: true,
+                ..api
+            }
+        ));
+        ensure!(editor.get_size(&handle).is_none());
         editor.create(&handle, api)?;
+        let hints = editor
+            .get_resize_hints(&handle)
+            .context("no resize hints")?;
+        ensure!(
+            hints.can_resize_horizontally
+                && hints.can_resize_vertically
+                && matches!(hints.strategy, AspectRatioStrategy::Disregard)
+        );
+        let portrait = GuiSize {
+            width: 320,
+            height: 480,
+        };
+        ensure!(editor.adjust_size(&handle, portrait) == Some(portrait));
         let small = GuiSize {
             width: 640,
             height: 360,
@@ -81,12 +101,16 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         state.load(&handle, &mut bytes.as_slice())?;
         ensure!(editor.get_size(&handle) == Some(small));
         editor.destroy(&handle);
+        ensure!(editor.get_size(&handle).is_none());
+        editor.create(&handle, api)?;
+        ensure!(editor.get_size(&handle) == Some(small));
+        editor.destroy(&handle);
     }
     for &rate in RATES {
         process(&mut instance, rate)?;
     }
     if gui {
-        let window = crate::Window::new()?;
+        let window = crate::editor_parent()?;
         for rate in [44100., 192000.] {
             let handle = instance.plugin_handle();
             let editor = handle.get_extension::<PluginGui>().context("missing GUI")?;
@@ -99,10 +123,10 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
             editor.show(&handle)?;
             window.verify_child()?;
             #[cfg(target_os = "linux")]
-            let before = window.plot()?;
+            let before = window.plot(crate::PLOT)?;
             process(&mut instance, rate)?;
             #[cfg(target_os = "linux")]
-            window.verify_update(&before)?;
+            window.verify_update(crate::PLOT, &before)?;
             let handle = instance.plugin_handle();
             let editor = handle.get_extension::<PluginGui>().context("missing GUI")?;
             editor.hide(&handle)?;
