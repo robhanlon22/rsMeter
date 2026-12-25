@@ -24,7 +24,9 @@ pub enum Transport {
 #[derive(Default)]
 struct Slot {
     sequence: AtomicU64,
-    readings: [[AtomicU32; 9]; 2],
+    // One atomic per measurement. The low half holds the left f32 bits and
+    // the high half holds the right, independent of the host byte order.
+    readings: [AtomicU64; 9],
 }
 
 impl Slot {
@@ -33,8 +35,8 @@ impl Slot {
     // This cost is paid about 23 times per second, never per input sample.
     fn publish(&self, sequence: u64, frame: Frame) {
         self.sequence.store(0, Ordering::SeqCst);
-        for (channel, v) in self.readings.iter().zip(frame) {
-            let values = [
+        let [left, right] = frame.map(|v| {
+            [
                 v.peak,
                 v.slew,
                 v.zero,
@@ -44,10 +46,11 @@ impl Slot {
                 v.departure_slew,
                 v.departure_level,
                 v.departure_zero,
-            ];
-            for (word, value) in channel.iter().zip(values) {
-                word.store(value.to_bits(), Ordering::SeqCst);
-            }
+            ]
+        });
+        for ((word, l), r) in self.readings.iter().zip(left).zip(right) {
+            let pair = u64::from(l.to_bits()) | (u64::from(r.to_bits()) << u32::BITS);
+            word.store(pair, Ordering::SeqCst);
         }
         self.sequence.store(sequence, Ordering::SeqCst);
     }
@@ -56,7 +59,14 @@ impl Slot {
         if self.sequence.load(Ordering::SeqCst) != sequence {
             return None;
         }
-        let frame = self.readings.each_ref().map(|channel| {
+        let pairs = self
+            .readings
+            .each_ref()
+            .map(|word| word.load(Ordering::SeqCst));
+        if self.sequence.load(Ordering::SeqCst) != sequence {
+            return None;
+        }
+        Some([0, u32::BITS].map(|shift| {
             let [
                 peak,
                 slew,
@@ -67,9 +77,7 @@ impl Slot {
                 departure_slew,
                 departure_level,
                 departure_zero,
-            ] = channel
-                .each_ref()
-                .map(|word| f32::from_bits(word.load(Ordering::SeqCst)));
+            ] = pairs.map(|pair| f32::from_bits((pair >> shift) as u32));
             Reading {
                 peak,
                 slew,
@@ -81,8 +89,7 @@ impl Slot {
                 departure_level,
                 departure_zero,
             }
-        });
-        (self.sequence.load(Ordering::SeqCst) == sequence).then_some(frame)
+        }))
     }
 }
 
@@ -145,12 +152,13 @@ impl Meter {
         self.history
             .rate
             .store(rate.round() as u32, Ordering::Relaxed);
-        self.reset();
+        self.history.cleared.store(self.sequence, Ordering::Release);
         Ok(())
     }
 
     /// Switch input precision without losing a partial window or the sweep.
     /// CLAP chooses precision at process time, after activation.
+    #[inline]
     pub fn set_precision(&mut self, precision: Precision) {
         self.analyzer.set_precision(precision);
     }
@@ -164,6 +172,16 @@ impl Meter {
     /// Obtain the shared read side for one or more editors.
     pub fn monitor(&self) -> Monitor {
         Monitor(Arc::clone(&self.history))
+    }
+
+    /// Observe the common prefix of two planar channels without interleaving them.
+    #[inline]
+    pub fn process_planar<T: Copy + Into<f64>>(
+        &mut self,
+        transport: Transport,
+        [left, right]: [&[T]; 2],
+    ) {
+        self.process(transport, left.iter().zip(right).map(|(&l, &r)| [l, r]));
     }
 
     /// Inspect a block of stereo pairs. The caller owns pass-through, including

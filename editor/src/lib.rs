@@ -1,6 +1,7 @@
 //! GPUI meter shared by the standalone app and native plug-in editors.
 mod plot;
 mod session;
+mod sweep;
 mod view;
 mod window;
 

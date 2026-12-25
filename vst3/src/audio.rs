@@ -219,13 +219,11 @@ unsafe fn transfer<T: Copy + Default + Into<f64>>(
     {
         return kInvalidArgument;
     }
-    if let Some([left, right]) = src {
+    if let Some(channels) = src {
         // SAFETY: The host guarantees both input channels contain frames samples.
-        // The iterator finishes before any output is written, including in-place.
-        meter.process(
-            transport,
-            (0..frames).map(|i| unsafe { [left.add(i).read(), right.add(i).read()] }),
-        );
+        // These shared borrows end before any writes, including in-place output.
+        let planes = channels.map(|p| unsafe { std::slice::from_raw_parts(p, frames) });
+        meter.process_planar(transport, planes);
     } else {
         meter.process(transport, std::iter::repeat_n([T::default(); 2], frames));
     }

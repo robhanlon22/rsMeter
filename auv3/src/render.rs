@@ -120,7 +120,7 @@ impl Render {
                 // list until return. Storage matches the negotiated bus format.
                 unsafe {
                     match storage {
-                        Some(buffers) => block.run(buffers, meter, transport),
+                        Some(buffers) => block.run(buffers, meter, transport).err().unwrap_or(0),
                         None => au::kAudioUnitErr_Uninitialized,
                     }
                 }
@@ -195,28 +195,62 @@ struct Block<'a> {
 }
 
 impl Block<'_> {
+    /// The host lends the flags, timestamp and two writable output descriptors.
+    /// Each private scratch plane holds the configured maximum frame count.
     unsafe fn run(
         mut self,
         buffers: &mut [Vec<f32>; 2],
         meter: &mut Meter,
         transport: Option<Transport>,
-    ) -> i32 {
+    ) -> Result<(), i32> {
         let len = self.frames as usize;
         if len > buffers[0].len() {
-            return au::kAudioUnitErr_TooManyFramesToProcess;
+            return Err(au::kAudioUnitErr_TooManyFramesToProcess);
         }
-        // SAFETY: The host provides a live output list. Check the flexible array's
-        // count before accessing the second buffer.
-        if unsafe { self.io.as_ref().mNumberBuffers } != 2 {
-            return au::kAudioUnitErr_FormatNotSupported;
+        // SAFETY: Only read the count before pulling from the host.
+        if unsafe { (*self.io.as_ptr()).mNumberBuffers } != 2 {
+            return Err(au::kAudioUnitErr_FormatNotSupported);
         }
         let bytes = (len * size_of::<f32>()) as u32;
+        let scratch = buffers.each_mut().map(Vec::as_mut_ptr);
+        // SAFETY: The private storage and host arguments live through this call.
+        let source = unsafe { self.pull_input(scratch, bytes)? };
+        // SAFETY: The output list remains writable after the host callback.
+        let destination = unsafe { self.destinations(scratch, bytes)? };
+        if let Some(source) = source {
+            if let Some(state) = transport {
+                // SAFETY: Both sources are initialized, aligned and long enough.
+                // The shared borrows end before any possible in-place write.
+                let planes = source.map(|p| unsafe { std::slice::from_raw_parts(p, len) });
+                meter.process_planar(state, planes);
+            }
+            // SAFETY: The block's input and output ranges were validated above.
+            unsafe { transfer(source, destination, len) };
+        } else {
+            if let Some(state) = transport {
+                meter.process(state, std::iter::repeat_n([0.; 2], len));
+            }
+            for out in destination {
+                // SAFETY: The host or loan provides the entire writable block.
+                unsafe { out.cast::<u8>().write_bytes(0, bytes as usize) };
+            }
+        }
+        Ok(())
+    }
+
+    /// The flags and timestamp must be live. The pull may supply its own
+    /// storage, or return silence without initializing either plane.
+    unsafe fn pull_input(
+        &mut self,
+        scratch: [*mut f32; 2],
+        bytes: u32,
+    ) -> Result<Option<[*mut f32; 2]>, i32> {
         let mut input = List {
             count: 2,
-            buffers: buffers.each_mut().map(|c| AudioBuffer {
+            buffers: scratch.map(|p| AudioBuffer {
                 mNumberChannels: 1,
                 mDataByteSize: bytes,
-                mData: c.as_mut_ptr().cast(),
+                mData: p.cast(),
             }),
         };
         // SAFETY: Only this render call accesses the host flags.
@@ -233,10 +267,10 @@ impl Block<'_> {
             NonNull::from(&mut input).cast(),
         ));
         if result != 0 {
-            return result;
+            return Err(result);
         }
         if input.count != 2 {
-            return au::kAudioUnitErr_FormatNotSupported;
+            return Err(au::kAudioUnitErr_FormatNotSupported);
         }
         // SAFETY: The pull is complete and the flags remain valid.
         let silent = unsafe {
@@ -244,54 +278,78 @@ impl Block<'_> {
                 .as_ref()
                 .contains(Flags::UnitRenderAction_OutputIsSilence)
         };
-        for (samples, source) in buffers.iter_mut().zip(input.buffers) {
-            if silent || len == 0 {
-                samples[..len].fill(0.);
-            } else {
-                let ptr = source.mData.cast::<f32>();
-                if ptr.is_null()
-                    || !ptr.is_aligned()
-                    || source.mDataByteSize < bytes
-                    || source.mNumberChannels != 1
-                {
-                    return au::kAudioUnitErr_FormatNotSupported;
-                }
-                if ptr != samples.as_mut_ptr() {
-                    // SAFETY: A successful input pull supplies len initialized samples.
-                    unsafe {
-                        std::ptr::copy(ptr, samples.as_mut_ptr(), len);
-                    }
-                }
-            }
+        if silent || self.frames == 0 {
+            return Ok(None);
         }
-        // SAFETY: The checked host list contains two writable buffer descriptors.
+        // Pull may replace either of the supplied planes. Validate both before
+        // writing to any plane, returning a loan, or advancing the meter.
+        let source = input.buffers.map(|b| b.mData.cast::<f32>());
+        if input.buffers.iter().zip(source).any(|(b, p)| {
+            b.mNumberChannels != 1 || b.mDataByteSize < bytes || p.is_null() || !p.is_aligned()
+        }) {
+            return Err(au::kAudioUnitErr_FormatNotSupported);
+        }
+        Ok(Some(source))
+    }
+
+    /// The host output list and any loaned storage stay valid until return.
+    unsafe fn destinations(
+        &mut self,
+        mut scratch: [*mut f32; 2],
+        bytes: u32,
+    ) -> Result<[*mut f32; 2], i32> {
+        // SAFETY: Recheck the variable-size list after the host callback.
+        if unsafe { (*self.io.as_ptr()).mNumberBuffers } != 2 {
+            return Err(au::kAudioUnitErr_FormatNotSupported);
+        }
+        // SAFETY: The host lends two writable descriptors until return.
         let output = unsafe { &mut self.io.cast::<List>().as_mut().buffers };
-        for destination in output.iter() {
-            if destination.mNumberChannels != 1
-                || (!destination.mData.is_null() && destination.mDataByteSize < bytes)
-            {
-                return au::kAudioUnitErr_FormatNotSupported;
+        if output
+            .iter()
+            .any(|b| b.mNumberChannels != 1 || (!b.mData.is_null() && b.mDataByteSize < bytes))
+        {
+            return Err(au::kAudioUnitErr_FormatNotSupported);
+        }
+        // A host can reuse one previous loan on the opposite channel. Lend
+        // the remaining scratch plane to the other channel in that case.
+        if output[0].mData == scratch[1].cast() || output[1].mData == scratch[0].cast() {
+            scratch.swap(0, 1);
+        }
+        for (out, loan) in output.iter_mut().zip(scratch) {
+            if out.mData.is_null() {
+                out.mData = loan.cast();
             }
+            out.mDataByteSize = bytes;
         }
-        if let Some(state) = transport {
-            meter.process(state, (0..len).map(|i| [buffers[0][i], buffers[1][i]]));
-        }
-        for (samples, destination) in buffers.iter_mut().zip(output) {
-            if destination.mData.is_null() {
-                destination.mData = samples.as_mut_ptr().cast();
-            } else {
-                // SAFETY: The destination is writable for the negotiated block. Overlap
-                // is permitted when reusing a previously loaned AU buffer.
-                unsafe {
-                    std::ptr::copy(
-                        samples.as_ptr().cast::<u8>(),
-                        destination.mData.cast(),
-                        bytes as usize,
-                    );
-                }
-            }
-            destination.mDataByteSize = bytes;
-        }
-        0
+        Ok(output.map(|b| b.mData.cast::<f32>()))
     }
 }
+
+/// The source planes are readable and aligned. Each writable destination can
+/// be unaligned, independent of the sources or reuse either whole source plane.
+unsafe fn transfer(src: [*mut f32; 2], dst: [*mut f32; 2], len: usize) {
+    if dst[0] == src[1] && dst[0] != src[0] {
+        // Read both samples first when writing left would clobber right.
+        for i in 0..len {
+            // SAFETY: Each plane spans len floats. Reusing a whole plane
+            // preserves every subsequent pair, even when channels are swapped.
+            unsafe {
+                let pair = src.map(|p| p.add(i).read());
+                dst[0].add(i).write_unaligned(pair[0]);
+                dst[1].add(i).write_unaligned(pair[1]);
+            }
+        }
+    } else {
+        for (input, output) in src.into_iter().zip(dst) {
+            if input != output {
+                // SAFETY: Copy bytes so the host can supply unaligned output.
+                unsafe {
+                    std::ptr::copy(input.cast::<u8>(), output.cast(), len * size_of::<f32>());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

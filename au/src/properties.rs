@@ -1,5 +1,5 @@
 //! Property validation and Core Foundation ownership at the AU boundary.
-use crate::render::{Callback, Format, Source};
+use crate::setup::{Callback, Format, Source};
 use crate::{BUSY, Plugin, Status, guard, state, view};
 use objc2_audio_toolbox::{
     self as au, AUChannelInfo, AUPreset, AudioUnit, AudioUnitCocoaViewInfo, AudioUnitConnection,
@@ -10,6 +10,7 @@ use objc2_core_audio_types::{
     kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
 };
 use objc2_core_foundation::{CFRetained, CFString, CFType};
+use rs_meter::Precision;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
@@ -96,7 +97,11 @@ pub(super) fn changed(unit: &Plugin, id: u32, scope: u32, elem: u32) {
     }
 }
 
-fn stream(Format { rate, bytes }: Format) -> AudioStreamBasicDescription {
+fn stream(Format { rate, precision }: Format) -> AudioStreamBasicDescription {
+    let bytes = match precision {
+        Precision::Single => size_of::<f32>() as u32,
+        Precision::Double => size_of::<f64>() as u32,
+    };
     AudioStreamBasicDescription {
         mSampleRate: rate,
         mFormatID: kAudioFormatLinearPCM,
@@ -260,9 +265,13 @@ fn supported_rate(rate: f64) -> Result<f64, i32> {
 fn validate(description: AudioStreamBasicDescription) -> Result<Format, i32> {
     let format = Format {
         rate: supported_rate(description.mSampleRate)?,
-        bytes: description.mBytesPerFrame,
+        precision: match description.mBytesPerFrame {
+            4 => Precision::Single,
+            8 => Precision::Double,
+            _ => return Err(au::kAudioUnitErr_FormatNotSupported),
+        },
     };
-    if !matches!(format.bytes, 4 | 8) || description != stream(format) {
+    if description != stream(format) {
         return Err(au::kAudioUnitErr_FormatNotSupported);
     }
     Ok(format)
@@ -286,7 +295,10 @@ fn connect(
 
     // The upstream unit can call back into us. Query it before borrowing
     // setup, then publish the validated input format and source together.
-    let mut format = stream(Format { rate: 0., bytes: 4 });
+    let mut format = stream(Format {
+        rate: 0.,
+        precision: Precision::Single,
+    });
     let expected = size_of_val(&format) as u32;
     let mut size = expected;
     let status = read_format(&mut format, &mut size);

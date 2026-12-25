@@ -70,7 +70,7 @@ impl Input {
             SampleFormat::U64 => stream::<u64>,
             _ => bail!("Unsupported input format {format}"),
         };
-        let stream = build(&device, config, meter, Box::new(on_error))?;
+        let stream = build(&device, config, meter, on_error)?;
         stream.play()?;
         Ok(Self {
             _source: Source::Live { _stream: stream },
@@ -112,7 +112,7 @@ fn stream<T>(
     device: &Device,
     config: StreamConfig,
     mut meter: Meter,
-    on_error: Box<dyn FnMut(cpal::Error) + Send>,
+    on_error: impl FnMut(cpal::Error) + Send + 'static,
 ) -> Result<Stream>
 where
     T: SizedSample,
@@ -135,38 +135,42 @@ where
 
 fn read_wav<R: Read>(wav: WavReader<R>, meter: &mut Meter, cancel: &Receiver<()>) -> Result<()> {
     let spec = wav.spec();
-    let rate = f64::from(spec.sample_rate);
-    let window = Analyzer::new(rate, Precision::Single)?.window_samples();
-    let frames = wav.duration();
-    let padded_len = u64::from(frames).next_multiple_of(u64::from(window));
-    let mut position = 0;
-    let mut next = Instant::now();
-    let interval = Duration::from_secs_f64(f64::from(window) / rate);
-    // Type erase the decoder only on this file thread. Files advance at their actual
-    // rate, one measured window per tick, and stop advancing while the display is held.
-    let mut samples: Box<dyn Iterator<Item = hound::Result<f32>> + '_> = match spec.sample_format {
-        hound::SampleFormat::Float => Box::new(wav.into_samples::<f32>()),
+    match spec.sample_format {
+        hound::SampleFormat::Float => play_wav(wav, meter, cancel, |sample: f32| sample),
         hound::SampleFormat::Int => {
             ensure!(
                 (1..=32).contains(&spec.bits_per_sample),
                 "Unsupported PCM width"
             );
             let scale = 2.0_f32.powi(1 - i32::from(spec.bits_per_sample));
-            Box::new(
-                wav.into_samples::<i32>()
-                    .map(move |result| result.map(|v| v as f32 * scale)),
-            )
+            play_wav(wav, meter, cancel, |sample: i32| sample as f32 * scale)
         }
-    };
-    while position < padded_len {
+    }
+}
+
+fn play_wav<R: Read, T: hound::Sample>(
+    wav: WavReader<R>,
+    meter: &mut Meter,
+    cancel: &Receiver<()>,
+    normalize: impl Fn(T) -> f32,
+) -> Result<()> {
+    let spec = wav.spec();
+    let rate = f64::from(spec.sample_rate);
+    let window = Analyzer::new(rate, Precision::Single)?.window_samples();
+    let interval = Duration::from_secs_f64(f64::from(window) / rate);
+    let mut next = Instant::now();
+    let mut remaining = wav.duration();
+    let mut samples = wav.into_samples::<T>();
+    // Meter only consumes the iterator when running. Hold therefore leaves
+    // the file cursor untouched. Pad just the last partial window.
+    while remaining > 0 {
         match cancel.recv_timeout(next.saturating_duration_since(Instant::now())) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) => {}
         }
         let mut error = None;
         let block = std::iter::from_fn(|| {
-            if position >= u64::from(frames) {
-                position += 1;
+            if remaining == 0 {
                 return Some([0.; 2]);
             }
             let mut pair = [0.; 2];
@@ -182,13 +186,13 @@ fn read_wav<R: Read>(wav: WavReader<R>, meter: &mut Meter, cancel: &Receiver<()>
                     }
                 };
                 if channel < 2 {
-                    pair[usize::from(channel)] = sample;
+                    pair[usize::from(channel)] = normalize(sample);
                 }
             }
             if spec.channels == 1 {
                 pair[1] = pair[0];
             }
-            position += 1;
+            remaining -= 1;
             Some(pair)
         })
         .take(window as usize);

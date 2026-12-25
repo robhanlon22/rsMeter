@@ -12,7 +12,6 @@ const INVALID: PluginError =
 
 pub(super) struct Processor {
     meter: Meter,
-    precision: Precision,
 }
 
 impl<'a> PluginAudioProcessor<'a, (), Main<'a>> for Processor {
@@ -26,12 +25,14 @@ impl<'a> PluginAudioProcessor<'a, (), Main<'a>> for Processor {
             .meter
             .take()
             .ok_or(PluginError::Message("already active"))?;
-        let precision = Precision::Single;
-        if meter.prepare(config.sample_rate, precision).is_err() {
+        if meter
+            .prepare(config.sample_rate, Precision::Single)
+            .is_err()
+        {
             main.meter.set(Some(meter));
             return Err(PluginError::Message("unsupported sample rate"));
         }
-        Ok(Self { meter, precision })
+        Ok(Self { meter })
     }
 
     fn deactivate(self, main: &Main<'a>) {
@@ -78,22 +79,20 @@ impl Processor {
         if channels.input_channel_count() != 2 || channels.output_channel_count() != 2 {
             return Err(INVALID);
         }
-        if precision != self.precision {
-            self.meter.set_precision(precision);
-            self.precision = precision;
-        }
         // Always copy split buffers, including during Hold. In-place needs no write.
         let left = pass(channels.channel_pair(0).ok_or(INVALID)?)?;
         let right = pass(channels.channel_pair(1).ok_or(INVALID)?)?;
-        let pairs = |range: std::ops::Range<usize>| range.map(|i| [left[i], right[i]]);
+        self.meter.set_precision(precision);
         let mut start = 0;
         for event in events.iter().filter_map(|e| e.as_event::<TransportEvent>()) {
             let offset = (event.header().time() as usize).clamp(start, left.len());
-            self.meter.process(state, pairs(start..offset));
+            self.meter
+                .process_planar(state, [&left[start..offset], &right[start..offset]]);
             state = transport(event);
             start = offset;
         }
-        self.meter.process(state, pairs(start..left.len()));
+        self.meter
+            .process_planar(state, [&left[start..], &right[start..]]);
         Ok(())
     }
 }
@@ -177,7 +176,6 @@ mod tests {
     fn hold_preserves_split_buffers_including_special_values() {
         let mut processor = Processor {
             meter: Meter::default(),
-            precision: Precision::Single,
         };
         let monitor = processor.meter.monitor();
         monitor.toggle();
@@ -216,7 +214,6 @@ mod tests {
     fn in_place_double_process_obeys_a_mid_block_start() {
         let mut processor = Processor {
             meter: Meter::default(),
-            precision: Precision::Single,
         };
         let mut data = [[0.25_f64; N]; 2];
         data[1][0] = 1.;
@@ -244,7 +241,6 @@ mod tests {
             Some(&stopped),
             &InputEvents::from_buffer(&[start]),
         );
-        assert_eq!(processor.precision, Precision::Double);
         assert_eq!(data[1][0], 1.);
         let mut reader = processor.meter.monitor().reader();
         reader.drain(|_| panic!("stopped sample should not count"));
@@ -252,6 +248,10 @@ mod tests {
         let mut frames = Vec::new();
         reader.drain(|frame| frames.push(frame.unwrap()));
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0][1].peak, 0.5);
+        let mut reference = rs_meter::Analyzer::new(44100., Precision::Double).unwrap();
+        for _ in 1..N {
+            reference.push([0.25; 2]);
+        }
+        assert_eq!(Some(frames[0]), reference.push([0.; 2]));
     }
 }

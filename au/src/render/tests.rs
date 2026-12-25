@@ -1,6 +1,6 @@
 //! Exercise the AU render callback, including loaned buffers and failed pulls.
 use super::*;
-use std::cell::Cell;
+use std::{cell::Cell, ffi::c_void};
 
 const N: u32 = 1882;
 
@@ -136,4 +136,28 @@ fn malformed_input_cannot_partially_replace_a_cached_block() {
         assert_eq!(draw(unit, 0, &mut flags), Ok([0.25, -0.25]));
         assert_eq!(source.pulls.get(), 2);
     });
+}
+
+#[test]
+fn reusing_the_opposite_loan_preserves_both_cached_channels() {
+    let mut stereo = Stereo::<f32>::new(N);
+    stereo.cached[0].fill(0.25);
+    stereo.cached[1].fill(-1.);
+    let bytes = N * size_of::<f32>() as u32;
+    let mut output = [AudioBuffer {
+        mNumberChannels: 1,
+        mDataByteSize: bytes,
+        mData: null_mut(),
+    }; 2];
+    output[0].mData = stereo.scratch[1].as_mut_ptr().cast();
+    // SAFETY: Left reuses a full-size loan. Right requests a new one.
+    unsafe { stereo.deliver(&mut output, N as usize) };
+    assert_ne!(output[0].mData, output[1].mData);
+    for (out, expected) in output.iter().zip([0.25, -1.]) {
+        assert_eq!(out.mDataByteSize, bytes);
+        assert!(!out.mData.is_null());
+        // SAFETY: The unit loans both planes until the next render.
+        let data = unsafe { std::slice::from_raw_parts(out.mData.cast::<f32>(), N as usize) };
+        assert!(data.iter().all(|s| *s == expected));
+    }
 }

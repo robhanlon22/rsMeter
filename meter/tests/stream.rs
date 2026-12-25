@@ -46,6 +46,40 @@ fn no_allocations_in_render_or_reset() {
 }
 
 #[test]
+fn planar_blocks_preserve_both_readings_across_precision_changes() {
+    const N: usize = 1882;
+    let mut meter = Meter::default();
+    let mut reader = meter.monitor().reader();
+    let left: [f64; N] = std::array::from_fn(|i| (i as f64 * 0.17).sin());
+    let right: [f64; N] = std::array::from_fn(|i| (i as f64 * 0.04).cos() * 0.5);
+    let mut reference = Analyzer::new(44100., Precision::Double).unwrap();
+    let mut expected = Vec::new();
+    for i in 0..N * 2 {
+        // The initial silence uses the same coefficients in either path
+        // for all nonzero state (the running zero-crossing interval).
+        let pair = if i < 17 {
+            [0.; 2]
+        } else {
+            [left[i % N], right[i % N]]
+        };
+        expected.extend(reference.push(pair));
+    }
+    let counts = allocation_counter::measure(|| {
+        meter.process_planar(Transport::Free, [&[0.0_f32; 19], &[0.0; 17]]);
+        meter.set_precision(Precision::Double);
+        meter.process_planar(Transport::Playing, [&left[17..], &right[17..]]);
+        for (l, r) in left.chunks(127).zip(right.chunks(127)) {
+            meter.set_precision(Precision::Double);
+            meter.process_planar(Transport::Free, [l, r]);
+        }
+    });
+    assert_eq!(counts.count_total, 0);
+    let mut actual = Vec::new();
+    reader.drain(|frame| actual.push(frame.unwrap()));
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn hold_and_inverse_transport_freeze_partial_windows() {
     let mut meter = Meter::default();
     let monitor = meter.monitor();

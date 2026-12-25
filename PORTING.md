@@ -12,8 +12,8 @@ use the Rust implementation at build time and at run time.
 | --- | --- | --- |
 | [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.cpp) | [analyzer.rs](meter/src/analyzer.rs) | Per-sample followers and both input precisions |
 | [PluginProcessor.h](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.h) | [stream.rs](meter/src/stream.rs) | Transport, complete stereo measurements and delivery to the editor |
-| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
-| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
+| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [column.rs](meter/src/score/column.rs), [ribbon.rs](meter/src/score/ribbon.rs), [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
+| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [sweep.rs](editor/src/sweep.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
 
 The [standalone app](app/src/main.rs) owns its GPUI event loop. A plug-in
 lets the host own its window and event loop. The pinned `airwindows-gpui`
@@ -41,14 +41,16 @@ display. The app and plug-ins share the same `MeterView`.
   update. It advances once per complete measurement. A resize or extra
   repaint cannot change the score.
 
-## Score in 0.2.0
+## Score since 0.2.0
 
 [Chris’s scoring change](https://github.com/airwindows/Meter/commit/103a75799695c387063ec824160b259453574854)
 leaves both audio callbacks untouched. The score still uses the separation
 between the peak, slew and bass bars and the widths of the three beams.
 A window now adds its full contribution, without a cap based on squared
-volume. Both duration counters advance by `0.5 + 0.5 × smoothed volume`.
-This gives the end of a fade more influence.
+volume. Both upstream duration counters start at 32 and advance by
+`0.5 + 0.5 × smoothed volume`. This gives the end of a fade more influence.
+Rust keeps one counter. The displayed score uses its previous value for
+the rising fraction, and the marker color uses the updated value.
 
 The new divisor measures how evenly the dark ribbon dots fill the strip.
 Each of rows 1 through 19 starts with weight one. At each measurement,
@@ -57,7 +59,9 @@ the sum of the row weights by the largest row weight. Divide the scaled
 score by that ratio before adding the remaining dots to the running
 weights. The individual additions and division use `f32`, in the same
 order as Meter’s paint loop. Grouping the additions by row changes the
-result over a long run. Dot intensity now sets both the offset and height
+result over a long run. On the first sweep, every dot ahead of the cursor
+has zero weight, so the scorer skips that part of the scan until wrap.
+Dot intensity sets both the offset and height
 of the mark. The rising cursor pulse uses the new, smaller increment.
 
 The scorer uses Meter’s default 1,280-column sweep regardless of editor
@@ -71,8 +75,10 @@ a compact editor or a full-size window, even after a resize.
 
 The analyzer crate forbids unsafe code and has no runtime dependencies.
 One writer publishes into 5,150 preallocated slots, about 220 seconds of
-measurements. A reader checks the sequence around each set of 18 atomic
-values. The audio thread never waits for a reader and never calls GPUI.
+measurements. Each slot holds the original 18 floats in nine atomic
+64-bit words, with left and right in the low and high halves respectively.
+A reader checks the sequence before and after loading all nine words.
+The audio thread never waits for a reader and never calls GPUI.
 Editors can fall behind, close or reopen. After an overrun or reopen, each
 editor rebuilds its score and sweep from the measurements still retained.
 
@@ -172,8 +178,8 @@ The [AppKit host](editor/examples/host.rs) drives clicks, hold, resume,
 reset, hide, resize and reopen. Pass an existing directory after `--`
 to capture just its test window. The [AUv3 host](auv3/examples/auv3_host.rs)
 uses the controller and AudioToolbox render block in process. It checks
-the stereo declaration, default preset, buffer ownership, resource
-reallocation, bypass and the seven rates. Append `-- --headless` to
+the stereo declaration, default preset, buffer ownership, crossed input
+planes, resource reallocation, bypass and the seven rates. Append `-- --headless` to
 skip the window. These tests require neither a DAW nor a physical input.
 
 For a separate out-of-process check, launch the packaged Mac app and use

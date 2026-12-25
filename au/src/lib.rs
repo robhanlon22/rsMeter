@@ -5,6 +5,7 @@
 
 mod properties;
 mod render;
+mod setup;
 mod state;
 mod view;
 
@@ -52,7 +53,7 @@ struct Plugin {
     session: Session,
     preset_name: AtomicRefCell<String>,
     bypass: AtomicBool,
-    setup: AtomicRefCell<render::Setup>,
+    setup: AtomicRefCell<setup::Setup>,
     engine: AtomicRefCell<render::Engine>,
     listeners: AtomicRefCell<Vec<properties::Listener>>,
     last_error: AtomicI32,
@@ -91,7 +92,7 @@ impl Plugin {
             session: Session::new(meter.monitor()),
             preset_name: AtomicRefCell::new(PROGRAM.to_owned()),
             bypass: AtomicBool::new(false),
-            setup: AtomicRefCell::new(render::Setup::default()),
+            setup: AtomicRefCell::new(setup::Setup::default()),
             engine: AtomicRefCell::new(render::Engine {
                 meter,
                 buffers: None,
@@ -136,8 +137,8 @@ extern "C" fn lookup(selector: i16) -> *const c_void {
         au::kAudioUnitAddPropertyListenerSelect => properties::listen as _,
         au::kAudioUnitRemovePropertyListenerSelect => properties::remove as _,
         au::kAudioUnitRemovePropertyListenerWithUserDataSelect => properties::remove_exact as _,
-        au::kAudioUnitAddRenderNotifySelect => render::add_notify as _,
-        au::kAudioUnitRemoveRenderNotifySelect => render::remove_notify as _,
+        au::kAudioUnitAddRenderNotifySelect => setup::add_notify as _,
+        au::kAudioUnitRemoveRenderNotifySelect => setup::remove_notify as _,
         au::kAudioUnitRenderSelect => render::render as _,
         au::kAudioUnitProcessSelect => render::process as _,
         _ => null(),

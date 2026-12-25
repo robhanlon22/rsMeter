@@ -1,50 +1,15 @@
 //! The same GPUI entity is used in every host format and the standalone app.
 use crate::Session;
 use crate::plot::{self, BLUE, FACE, INK, ORANGE, Plot, TICKS};
+use crate::sweep::Sweep;
 use gpui::{
     Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, PathBuilder, Render, Role,
     Window, canvas, div, point, prelude::*, px, rgb,
 };
-use rs_meter::{Column, HISTORY, Reader, Scorer};
-use std::collections::VecDeque;
-
-#[derive(Debug)]
-struct Sweep {
-    columns: VecDeque<Column>,
-    sequence: u64,
-    scorer: Scorer,
-}
-
-impl Sweep {
-    fn clear(&mut self) {
-        self.scorer = Scorer::default();
-        self.sequence = 0;
-        self.columns.clear();
-    }
-
-    fn drain(&mut self, reader: &mut Reader) -> bool {
-        let mut changed = false;
-        reader.drain(|sample| {
-            changed = true;
-            if let Some(frame) = sample {
-                if self.columns.len() == HISTORY {
-                    self.columns.pop_front();
-                }
-                self.columns.push_back(self.scorer.advance(frame));
-                self.sequence += 1;
-            } else {
-                self.clear();
-            }
-        });
-        changed
-    }
-}
-
 /// The interactive stereo meter. Poll the model on the UI thread at about 30 Hz.
 #[derive(Debug)]
 pub struct MeterView {
     session: Session,
-    reader: Reader,
     sweep: Sweep,
     paused: bool,
     rate: u32,
@@ -55,20 +20,13 @@ pub struct MeterView {
 impl MeterView {
     /// Open the retained sweep for a single instance.
     pub fn new(session: Session) -> Self {
-        let mut reader = session.monitor.reader();
-        let mut sweep = Sweep {
-            columns: VecDeque::with_capacity(HISTORY),
-            sequence: 0,
-            scorer: Scorer::default(),
-        };
-        sweep.drain(&mut reader);
+        let sweep = Sweep::new(&session.monitor);
         Self {
             paused: session.monitor.paused(),
             rate: session.monitor.rate(),
             accent: session.accent(),
             footer: 0.,
             session,
-            reader,
             sweep,
         }
     }
@@ -84,10 +42,7 @@ impl MeterView {
         let paused = self.session.monitor.paused();
         let rate = self.session.monitor.rate();
         let accent = self.session.accent();
-        if self.sweep.drain(&mut self.reader)
-            || paused != self.paused
-            || rate != self.rate
-            || accent != self.accent
+        if self.sweep.drain() || paused != self.paused || rate != self.rate || accent != self.accent
         {
             self.paused = paused;
             self.rate = rate;
@@ -99,7 +54,7 @@ impl MeterView {
     /// Clear the retained display and follow transport again.
     pub fn reset(&mut self, cx: &mut Context<'_, Self>) {
         self.session.monitor.clear();
-        self.sweep.clear();
+        self.sweep.drain();
         self.session.monitor.follow();
         self.paused = self.session.monitor.paused();
         cx.notify();
@@ -121,7 +76,7 @@ impl MeterView {
     }
 
     fn header(&self, width: f32, height: f32, cx: &Context<'_, Self>) -> Div {
-        let score = self.sweep.scorer.balance().displayed_score();
+        let score = self.sweep.balance().displayed_score();
         let large = width >= 700.;
         let label = if self.paused { "Resume" } else { "Hold" };
         let score_value = score.map_or_else(|| "–".to_owned(), |v| v.to_string());
@@ -333,20 +288,13 @@ impl Render for MeterView {
                     |_, _, _| {},
                     move |bounds, _, window, cx| {
                         let sweep = &view.read(cx).sweep;
-                        Plot::paint(
-                            window,
-                            bounds,
-                            &sweep.columns,
-                            sweep.sequence,
-                            sweep.scorer.balance(),
-                            compact,
-                        );
+                        Plot::paint(window, bounds, sweep, compact);
                     },
                 )
                 .size_full(),
             );
         if compact {
-            let value = self.sweep.scorer.balance().displayed_score();
+            let value = self.sweep.balance().displayed_score();
             let tone = self
                 .sweep
                 .columns
@@ -427,19 +375,19 @@ mod tests {
                     [sign * 0.5, -sign * 0.25]
                 }),
             );
-            assert!(live.sweep.drain(&mut live.reader));
+            assert!(live.sweep.drain());
         }
-        let score = live.sweep.scorer.balance().score;
+        let score = live.sweep.balance().score;
         assert!(score.is_some());
         session.set_size(crate::EditorSize::MIN);
         let mut reopened = MeterView::new(session.clone());
-        assert_eq!(reopened.sweep.scorer.balance().score, score);
-        assert!(!reopened.sweep.drain(&mut reopened.reader));
+        assert_eq!(reopened.sweep.balance().score, score);
+        assert!(!reopened.sweep.drain());
         session.monitor.clear();
         for view in [&mut live, &mut reopened] {
-            assert!(view.sweep.drain(&mut view.reader));
+            assert!(view.sweep.drain());
             assert_eq!(view.sweep.sequence, 0);
-            assert_eq!(view.sweep.scorer.balance().score, None);
+            assert_eq!(view.sweep.balance().score, None);
         }
     }
 
