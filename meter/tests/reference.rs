@@ -1,0 +1,118 @@
+//! A black-box comparison with Meter 0.6.5. See validation/reference.py.
+use rs_meter::{Analyzer, Frame, Precision, Scorer};
+
+#[path = "../../validation/stimulus.rs"]
+mod stimulus;
+use stimulus::samples;
+
+const FIXTURES: &str = include_str!("../../validation/reference.csv");
+
+#[test]
+fn matches_upstream_audio_windows_and_display() {
+    let mut rows = FIXTURES.lines();
+    let names: Vec<_> = rows.next().unwrap().split(',').collect();
+    let mut checked = 0;
+    for hz in [44100, 48000, 88200, 96000, 132300, 176400, 192000] {
+        for (bits, precision) in [(32, Precision::Single), (64, Precision::Double)] {
+            let mut analyzer = Analyzer::new(f64::from(hz), precision).unwrap();
+            let mut scorer = Scorer::default();
+            let mut seed = 12345_u32;
+            let mut n = 0;
+            let period = analyzer.window_samples();
+            let count = if hz == 48000 { 384 } else { 16 };
+            for w in 0..count {
+                let mut frame = None;
+                for i in 0..period {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let pair = samples(seed, n, w, i);
+                    frame = analyzer.push(pair);
+                    assert_eq!(frame.is_some(), i + 1 == period, "{hz} Hz, sample {n}");
+                    n += 1;
+                }
+                let frame = frame.unwrap();
+                let column = scorer.advance(frame);
+                if w >= 16 && (w + 1) % 32 != 0 {
+                    continue;
+                }
+                let row: Vec<f64> = rows
+                    .next()
+                    .unwrap()
+                    .split(',')
+                    .map(|field| field.parse().unwrap())
+                    .collect();
+                let case = format!("{hz} Hz, {bits} bit, window {}", w + 1);
+                assert_eq!(
+                    row[..4],
+                    [
+                        f64::from(hz),
+                        f64::from(bits),
+                        f64::from(w + 1),
+                        f64::from(period)
+                    ],
+                    "{case}"
+                );
+                for (i, actual) in measurements(frame).into_iter().enumerate() {
+                    // Nine significant digits round-trip the original float message.
+                    assert_eq!(
+                        actual.to_bits(),
+                        (row[i + 4] as f32).to_bits(),
+                        "{case}, {}: {actual} vs {}",
+                        names[i + 4],
+                        row[i + 4]
+                    );
+                }
+                let balance = scorer.balance();
+                let [r, g, b] = column.tone;
+                let values = [
+                    f64::from(balance.peak),
+                    f64::from(balance.slew),
+                    f64::from(balance.bass),
+                    f64::from(column.level.width),
+                    f64::from(column.slew.width),
+                    f64::from(column.zero.width),
+                    f64::from(r),
+                    f64::from(g),
+                    f64::from(b),
+                    balance.flash,
+                    balance.progress,
+                    balance.score.unwrap_or(f64::INFINITY),
+                ];
+                for (i, actual) in values.into_iter().enumerate() {
+                    let expected = row[22 + i];
+                    let tolerance = 0.00002 * expected.abs().max(1.0);
+                    assert!(
+                        actual == expected || (actual - expected).abs() <= tolerance,
+                        "{case}, {}: {actual} vs {expected}",
+                        names[22 + i]
+                    );
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 248);
+    assert!(rows.next().is_none());
+}
+
+fn measurements([l, r]: Frame) -> [f32; 18] {
+    [
+        l.peak,
+        r.peak,
+        l.slew,
+        r.slew,
+        l.zero,
+        r.zero,
+        l.beam_slew,
+        r.beam_slew,
+        l.beam_level,
+        r.beam_level,
+        l.beam_zero,
+        r.beam_zero,
+        l.departure_slew,
+        r.departure_slew,
+        l.departure_level,
+        r.departure_level,
+        l.departure_zero,
+        r.departure_zero,
+    ]
+}

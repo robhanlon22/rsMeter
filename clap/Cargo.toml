@@ -1,0 +1,25 @@
+[package]
+name = "rs-meter-clap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+clack-plugin = "0.2"
+clack-extensions = { workspace = true, features = ["clack-plugin"] }
+rs-meter.workspace = true
+rs-meter-editor.workspace = true
+raw-window-handle.workspace = true
+
+[dev-dependencies]
+allocation-counter.workspace = true
+clap-sys = "0.5"

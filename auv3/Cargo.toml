@@ -1,0 +1,36 @@
+[package]
+name = "rs-meter-auv3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rsMeterAUv3"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rs-meter.workspace = true
+rs-meter-editor.workspace = true
+raw-window-handle.workspace = true
+atomic_refcell.workspace = true
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSArray", "NSError", "NSExtensionRequestHandling", "NSValue"] }
+objc2-app-kit = { workspace = true, features = ["NSViewController", "NSLayoutAnchor", "NSLayoutConstraint"] }
+objc2-audio-toolbox = { workspace = true, features = ["AUAudioUnit", "AUAudioUnitImplementation", "block2"] }
+objc2-core-audio-types.workspace = true
+objc2-core-audio-kit = { version = "0.3", default-features = false, features = ["std","AUViewController","objc2-app-kit","objc2-audio-toolbox"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioFormat","AVAudioTypes","objc2-core-audio-types"] }
+block2 = "0.6"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+anyhow.workspace = true
+allocation-counter.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSGraphics"] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["CALayer", "objc2-core-foundation"] }

@@ -1,0 +1,23 @@
+[package]
+name = "rs-meter-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rs-meter.workspace = true
+gpui.workspace = true
+airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "0a172dba60d4782b2882fd92ecc871a296619fbb" }
+anyhow.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+raw-window-handle.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSGraphics", "NSEvent", "NSGraphicsContext"] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop", "NSArray"] }

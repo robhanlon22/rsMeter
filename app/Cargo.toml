@@ -1,0 +1,24 @@
+[package]
+name = "rs-meter-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rsMeter"
+path = "src/main.rs"
+
+[dependencies]
+rs-meter.workspace = true
+rs-meter-editor.workspace = true
+gpui.workspace = true
+gpui_platform = { version = "0.3", default-features = false, features = ["font-kit", "runtime_shaders", "x11", "wayland"] }
+cpal = "0.18"
+anyhow.workspace = true
+hound = "3.5"
