@@ -42,10 +42,11 @@ show more history. Each column holds measurements from both channels.
 
 The moving bars and flashes show how closely the three measurements
 line up. The ribbon across the top tracks their balance over time.
-**Score** is Chris’s cumulative balance measure. Lower values indicate
-closer alignment. A dash means the score is undefined or still at least
-1,000. Use the same passage and reset between comparisons. This score
-has no loudness units.
+Chris’s **Score** tends to fall when the bars line up and the dark dots
+spread evenly across the height of the ribbon. A dash means the score
+is undefined or still at least 1,000. The score has no loudness units.
+For a fair comparison, use the same version of rsMeter, reset before
+each pass and play the same passage.
 
 - **Click the plot** or choose **Hold** to freeze measurement. Click again
   to resume. In a DAW that reports a stopped playhead past the start, the

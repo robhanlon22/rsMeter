@@ -1,7 +1,7 @@
 //! Apple bundle metadata and ad-hoc signing for local builds.
 use super::{Format, copy, notices, run};
 use anyhow::{Context, Result, ensure};
-use rs_meter::{AU_MANUFACTURER, AU_SUBTYPE, AUV3_SUBTYPE, NAME, VENDOR};
+use rs_meter::{AU_MANUFACTURER, AU_SUBTYPE, AU_VERSION, AUV3_SUBTYPE, NAME, VENDOR};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -81,17 +81,6 @@ fn sign(path: &Path, metadata: &str, entitlements: Option<&Path>) -> Result<()> 
 }
 
 fn audio_component(subtype: &str, factory: &str) -> String {
-    let version = (env!("CARGO_PKG_VERSION_MAJOR")
-        .parse::<u32>()
-        .expect("major")
-        << 16)
-        | (env!("CARGO_PKG_VERSION_MINOR")
-            .parse::<u32>()
-            .expect("minor")
-            << 8)
-        | env!("CARGO_PKG_VERSION_PATCH")
-            .parse::<u32>()
-            .expect("patch");
     format!(
         r"
     <key>AudioComponents</key>
@@ -101,7 +90,7 @@ fn audio_component(subtype: &str, factory: &str) -> String {
         <key>subtype</key><string>{subtype}</string>
         <key>description</key><string>{NAME}</string>
         <key>name</key><string>{VENDOR}: {NAME}</string>
-        <key>version</key><integer>{version}</integer>
+        <key>version</key><integer>{AU_VERSION}</integer>
         <key>factoryFunction</key><string>{factory}</string>
         <key>sandboxSafe</key><true/>
         <key>tags</key><array><string>Effects</string></array>
@@ -123,7 +112,7 @@ fn metadata(name: &str, id: &str, kind: &str, extra: &str) -> String {
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundlePackageType</key><string>{kind}</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>{extra}
 </dict>
 </plist>
@@ -190,4 +179,31 @@ fn icon() -> Result<Vec<u8>> {
     let len = bytes.len() as u32;
     bytes[4..8].copy_from_slice(&len.to_be_bytes());
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundle_and_audio_component_versions_match_the_release() {
+        // Advance the Mac build number for every release, including patches.
+        let (release, build) = ("0.2.0", "2");
+        assert_eq!(release, env!("CARGO_PKG_VERSION"));
+        assert!(include_str!("../../INSTALL.txt").starts_with(&format!("{NAME} {release}\n")));
+        let [hi, lo, minor, patch] = AU_VERSION.to_be_bytes();
+        let major = u16::from_be_bytes([hi, lo]);
+        assert_eq!(format!("{major}.{minor}.{patch}"), release);
+        let component = audio_component(AU_SUBTYPE, "rsMeterFactory");
+        let plist = metadata(NAME, "au", "BNDL", &component);
+        assert!(plist.contains(&format!(
+            "<key>version</key><integer>{AU_VERSION}</integer>"
+        )));
+        assert!(plist.contains(&format!(
+            "<key>CFBundleShortVersionString</key><string>{release}</string>"
+        )));
+        assert!(plist.contains(&format!(
+            "<key>CFBundleVersion</key><string>{build}</string>"
+        )));
+    }
 }

@@ -32,3 +32,16 @@ pub const AU_SUBTYPE: &str = "EOMK";
 pub const AUV3_SUBTYPE: &str = "EOM3";
 /// Audio Unit manufacturer shared with rsAirwindows.
 pub const AU_MANUFACTURER: &str = "rsAw";
+/// Audio Component version shared by AUv2, AUv3 and local host registration.
+/// The high 16 bits store the major version, followed by one byte each for minor and patch.
+pub const AU_VERSION: u32 = {
+    let (Ok(major), Ok(minor), Ok(patch)) = (
+        u16::from_str_radix(env!("CARGO_PKG_VERSION_MAJOR"), 10),
+        u8::from_str_radix(env!("CARGO_PKG_VERSION_MINOR"), 10),
+        u8::from_str_radix(env!("CARGO_PKG_VERSION_PATCH"), 10),
+    ) else {
+        panic!("rsMeter version exceeds the Audio Component version field");
+    };
+    let [hi, lo] = major.to_be_bytes();
+    u32::from_be_bytes([hi, lo, minor, patch])
+};

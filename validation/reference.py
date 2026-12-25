@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REV = "e006fcdf31dd1e871102eca171b399094a48d301"
+REV = "103a75799695c387063ec824160b259453574854"
 
 
 def read(name):
@@ -94,6 +94,7 @@ struct PluginProcessor {
 };
 struct Display {
     void repaint() {}
+    float markerAnimation = 0;
 """
         + between(ui, "static constexpr int dataPoints", "\n};")
         + r"""
@@ -112,6 +113,12 @@ struct Display {
         float vS = 1;
 """
         + between(paint, "for (unsigned long count = 0", "float scaleFont")
+        + f"""
+        // The cursor radius uses the animation value before this paint's update.
+        markerAnimation = animateUp;
+        if (indicateUp) {between(paint, "animateUp = ", ";")};
+        {between(paint, "else animateUp = ", ";")};
+        """
         + r"""
     }
 };
@@ -124,7 +131,7 @@ void run(int hz) {
     int n = 0;
     int period = 1 + int((1881.0 / 44100.0) * hz);
     uint32_t seed = 12345;
-    int windows = hz == 48000 ? 384 : 16;
+    int windows = hz == 48000 ? 1344 : 16;
     for (int w = 0; w < windows; w++) {
         for (int i = 0; i < period; ++i, ++n) {
             // Binary fractions give both languages exactly the same samples.
@@ -138,25 +145,35 @@ void run(int hz) {
             if (w == 1) { l = i == 0 ? -1.25 : 0; r = 0.25; }
             if (w == 2) { l = -0.125; r = i % 8 ? 0 : 0.5; }
             if (w >= 8 && w < 12) { l = a * 1.125; r = b; }
+            if (w >= 832 && w < 896) {
+                double fade = (895 - w) / 64.;
+                l = ((n / (2 + w % 191)) & 1 ? 1. : -1.) * fade;
+                r = ((n / (3 + w % 107)) & 1 ? 0.5 : -0.5) * fade;
+            }
+            if (w >= 896 && w < 912) l = r = 0;
             processor.push(T(l), T(r));
         }
         const auto& messages = processor.audioToUI.messages;
         if (messages.size() != 19) abort();
         meter.tick(messages);
-        if (w < 16 || (w+1) % 32 == 0) {
+        int window = w + 1;
+        if (w < 16 || window % 32 == 0 || (window >= 895 && window <= 898)
+                || (window >= 1278 && window <= 1282)) {
+            int slot = w % meter.displayWidth;
             printf("%d,%zu,%d,%d", hz, sizeof(T)*8, w+1, period);
             for (int i = 0; i < 18; ++i) printf(",%.9g", messages[i].newValue);
             for (double x : {double(meter.peakBar), double(meter.slewBar), double(meter.bassBar),
                             double(meter.peakBarWidth), double(meter.slewBarWidth), double(meter.bassBarWidth),
                             meter.storeR, meter.storeG, meter.storeB, meter.wideFlash, meter.scoreNub,
-                            meter.numberScore}) printf(",%.12g", x);
+                            meter.numberScore, double(meter.backP[slot]), double(meter.backK[slot]),
+                            double(meter.markerAnimation), double(meter.indicateUp)}) printf(",%.12g", x);
             puts("");
         }
         processor.audioToUI.messages.clear();
     }
 }
 int main() {
-    puts("hz,bits,window,period,peakL,peakR,slewL,slewR,zeroL,zeroR,beamSlewL,beamSlewR,beamLevelL,beamLevelR,beamZeroL,beamZeroR,depSlewL,depSlewR,depLevelL,depLevelR,depZeroL,depZeroR,peakBar,slewBar,bassBar,peakWidth,slewWidth,bassWidth,red,green,blue,flash,nub,score");
+    puts("hz,bits,window,period,peakL,peakR,slewL,slewR,zeroL,zeroR,beamSlewL,beamSlewR,beamLevelL,beamLevelR,beamZeroL,beamZeroR,depSlewL,depSlewR,depLevelL,depLevelR,depZeroL,depZeroR,peakBar,slewBar,bassBar,peakWidth,slewWidth,bassWidth,red,green,blue,flash,nub,score,mark,opacity,animation,rising");
     for (int hz : {44100,48000,88200,96000,132300,176400,192000}) {
         run<float>(hz);
         run<double>(hz);

@@ -1,18 +1,19 @@
 # Porting Airwindows Meter
 
-The reference is Chris Johnson’s [Meter 0.6.5 at `e006fcd`](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301).
-That revision is also the parent of the rewrite in this repository. The
-application and plug-ins use Rust at build time and at run time. Only the
-reference comparison uses the original C++ from that Git revision.
+The reference is Chris Johnson’s [Meter 0.6.5 at `103a757`](https://github.com/airwindows/Meter/tree/103a75799695c387063ec824160b259453574854).
+The rewrite started at [`e006fcd`](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301).
+The 0.2.0 sync preserves Chris’s next commit as a merge parent. Only the
+reference comparison uses the original C++ from Git. The app and plug-ins
+use the Rust implementation at build time and at run time.
 
 ## Where the behavior lives
 
 | Original source | Rust implementation | Responsibility |
 | --- | --- | --- |
-| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/e006fcdf31dd1e871102eca171b399094a48d301/source/PluginProcessor.cpp) | [analyzer.rs](meter/src/analyzer.rs) | Per-sample followers and both input precisions |
-| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/e006fcdf31dd1e871102eca171b399094a48d301/source/PluginProcessor.h) | [stream.rs](meter/src/stream.rs) | Transport, complete stereo measurements and delivery to the editor |
-| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/e006fcdf31dd1e871102eca171b399094a48d301/source/AirwindowsUI.cpp) | [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
-| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/e006fcdf31dd1e871102eca171b399094a48d301/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
+| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.cpp) | [analyzer.rs](meter/src/analyzer.rs) | Per-sample followers and both input precisions |
+| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.h) | [stream.rs](meter/src/stream.rs) | Transport, complete stereo measurements and delivery to the editor |
+| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
+| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
 
 The [standalone app](app/src/main.rs) owns its GPUI event loop. A plug-in
 lets the host own its window and event loop. The pinned `airwindows-gpui`
@@ -40,6 +41,32 @@ display. The app and plug-ins share the same `MeterView`.
   update. It advances once per complete measurement. A resize or extra
   repaint cannot change the score.
 
+## Score in 0.2.0
+
+[Chris’s scoring change](https://github.com/airwindows/Meter/commit/103a75799695c387063ec824160b259453574854)
+leaves both audio callbacks untouched. The score still uses the separation
+between the peak, slew and bass bars and the widths of the three beams.
+A window now adds its full contribution, without a cap based on squared
+volume. Both duration counters advance by `0.5 + 0.5 × smoothed volume`.
+This gives the end of a fade more influence.
+
+The new divisor measures how evenly the dark ribbon dots fill the strip.
+Each of rows 1 through 19 starts with weight one. At each measurement,
+add the existing dots through the cursor, then the replacement dot. Divide
+the sum of the row weights by the largest row weight. Divide the scaled
+score by that ratio before adding the remaining dots to the running
+weights. The individual additions and division use `f32`, in the same
+order as Meter’s paint loop. Grouping the additions by row changes the
+result over a long run. Dot intensity now sets both the offset and height
+of the mark. The rising cursor pulse uses the new, smaller increment.
+
+The scorer uses Meter’s default 1,280-column sweep regardless of editor
+size. At the wrap, Meter increments its cursor to zero before it checks
+for a preceding column. The bars and score hold for that one window while
+the analyzer, ribbon history and marker animation continue. The GPUI
+plot reflows separately. The same measurements give the same score in
+a compact editor or a full-size window, even after a resize.
+
 ## Real-time behavior and intentional differences
 
 The analyzer crate forbids unsafe code and has no runtime dependencies.
@@ -59,6 +86,10 @@ events can change that behavior in the middle of a block.
   inputs to ±1,000,000 and clears vanishing filter state. Host samples
   remain unchanged. Initial state, silence, empty score denominators and
   out-of-range bin indices have defined behavior.
+- A step down to silence can leave a nonzero slew in a window with no
+  peak. Meter’s sine calculation then produces a NaN and its bin limiter
+  selects the upper bound. The Rust scorer saturates that same bin and
+  emits a zero-size marker so the plot receives finite coordinates.
 - The right bass marker uses the right peak for both dimensions. In the
   original, the height also used the left peak. Each sweep column now
   carries the measurements and colors that produced it.
@@ -99,13 +130,16 @@ cargo xtask package
 cargo run --locked -p rs-meter-validation -- --gui
 ```
 
-The [reference test](meter/tests/reference.rs) checks 248 recorded windows
+The [reference test](meter/tests/reference.rs) checks 322 recorded windows
 from [the original](validation/reference.csv). It compares all 18 message
-values bit for bit and 12 display values with tolerance
+values bit for bit and 16 display values with tolerance
 `0.00002 × max(1, abs(expected))`. The vectors exercise both input
 precisions at 44.1, 48, 88.2, 96, 132.3, 176.4 and 192 kHz, including
 silence, impulses, DC, clipping and different left and right signals. The
-48 kHz run continues for 384 windows to check the accumulated score.
+48 kHz run continues for 1,344 windows per precision, including a fade
+into silence and the first ribbon wrap. Compared with 0.1.0, all 4,464
+analyzer values at the original 248 checkpoints agree bit for bit.
+Progress and score changed at 234 of those checkpoints.
 
 To audit the fixture with Python 3, a C++20 compiler and the reference
 commit available in Git, run `python3 validation/reference.py --check`.
