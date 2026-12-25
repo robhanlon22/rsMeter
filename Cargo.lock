@@ -136,7 +136,7 @@ dependencies = [
 [[package]]
 name = "airwindows-gpui"
 version = "0.10.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=4d5571c45339911460ae2efa189a338e0186453b#4d5571c45339911460ae2efa189a338e0186453b"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=0a172dba60d4782b2882fd92ecc871a296619fbb#0a172dba60d4782b2882fd92ecc871a296619fbb"
 dependencies = [
  "anyhow",
  "baseview",

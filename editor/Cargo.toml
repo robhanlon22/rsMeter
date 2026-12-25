@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 rs-meter.workspace = true
 gpui.workspace = true
-airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "4d5571c45339911460ae2efa189a338e0186453b" }
+airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "0a172dba60d4782b2882fd92ecc871a296619fbb" }
 anyhow.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
