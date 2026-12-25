@@ -1,4 +1,5 @@
 //! Input-only standalone transports. No stream connects the microphone to speakers.
+#![forbid(unsafe_code)]
 use anyhow::{Context, Result, bail, ensure};
 use cpal::{
     Device, FromSample, SampleFormat, SizedSample, Stream, StreamConfig,

@@ -1,5 +1,6 @@
 //! macOS Audio Unit app extension entry point.
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Enter NSExtensionMain with a native argv")]
 fn main() {
     use std::{
         ffi::{CString, c_char},

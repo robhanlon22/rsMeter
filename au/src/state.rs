@@ -1,10 +1,11 @@
 //! Standard AU `ClassInfo` envelope with a versioned, little-endian payload.
+#![forbid(unsafe_code)]
 use crate::{BUSY, MANUFACTURER, Plugin, SUBTYPE, Status, TYPE};
 use objc2_audio_toolbox::kAudioUnitErr_InvalidPropertyValue as INVALID;
 use objc2_core_foundation::{CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use std::sync::atomic::Ordering::Relaxed;
 
-type Preset = CFDictionary<CFString, CFType>;
+pub(super) type Preset = CFDictionary<CFString, CFType>;
 
 pub(super) fn save(unit: &Plugin) -> Result<*mut Preset, i32> {
     let name = unit.preset_name.try_borrow().map_err(|_| BUSY)?;
@@ -32,16 +33,7 @@ pub(super) fn save(unit: &Plugin) -> Result<*mut Preset, i32> {
     Ok(CFRetained::into_raw(dict).as_ptr())
 }
 
-/// Restore a host-provided AU preset.
-///
-/// # Safety
-/// A dictionary must follow the AU property-list contract. Its keys are
-/// strings and its values are live Core Foundation objects.
-pub(super) unsafe fn load(unit: &Plugin, obj: &CFType) -> Status {
-    let dict = obj.downcast_ref::<CFDictionary>().ok_or(INVALID)?;
-    // SAFETY: AU property-list dictionaries have string keys and CFType values.
-    // Types of individual values are checked below before use.
-    let dict: &Preset = unsafe { dict.cast_unchecked() };
+pub(super) fn load(unit: &Plugin, dict: &Preset) -> Status {
     let (name, data) = decode(dict).ok_or(INVALID)?;
     let (bypass, size) = data.split_last().ok_or(INVALID)?;
     let mut current = unit.preset_name.try_borrow_mut().map_err(|_| BUSY)?;

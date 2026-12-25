@@ -47,16 +47,12 @@ fn raw(parent: *mut c_void) -> Option<RawWindowHandle> {
     return Some(raw_window_handle::XlibWindowHandle::new(parent as _).into());
 }
 
-unsafe fn supported(platform: FIDString) -> bool {
-    #[cfg(target_os = "macos")]
-    let expected = c"NSView";
-    #[cfg(windows)]
-    let expected = c"HWND";
-    #[cfg(target_os = "linux")]
-    let expected = c"X11EmbedWindowID";
-    // SAFETY: Caller supplies a terminated platform string or null.
-    !platform.is_null() && unsafe { CStr::from_ptr(platform) == expected }
-}
+#[cfg(target_os = "macos")]
+const PLATFORM: &CStr = c"NSView";
+#[cfg(windows)]
+const PLATFORM: &CStr = c"HWND";
+#[cfg(target_os = "linux")]
+const PLATFORM: &CStr = c"X11EmbedWindowID";
 
 fn size(rect: &ViewRect) -> EditorSize {
     EditorSize {
@@ -65,10 +61,14 @@ fn size(rect: &ViewRect) -> EditorSize {
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "VST3 view ABI, borrowed parent and host rectangles"
+)]
 impl IPlugViewTrait for View {
     unsafe fn isPlatformTypeSupported(&self, platform: FIDString) -> tresult {
         // SAFETY: VST3 supplies a terminated platform string.
-        if unsafe { supported(platform) } {
+        if !platform.is_null() && unsafe { CStr::from_ptr(platform) } == PLATFORM {
             kResultOk
         } else {
             kResultFalse
@@ -77,7 +77,9 @@ impl IPlugViewTrait for View {
 
     unsafe fn attached(&self, parent: *mut c_void, platform: FIDString) -> tresult {
         // SAFETY: VST3 supplies a terminated platform string.
-        if !unsafe { supported(platform) } || self.editor.borrow().is_some() {
+        if unsafe { self.isPlatformTypeSupported(platform) } != kResultOk
+            || self.editor.borrow().is_some()
+        {
             return kResultFalse;
         }
         let Some(parent) = raw(parent) else {

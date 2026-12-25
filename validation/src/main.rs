@@ -1,8 +1,14 @@
 //! Smoke tests for trusted, locally packaged rsMeter binaries. No audio device or DAW.
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Exercise the AUv2 C ABI")]
 mod au;
+#[expect(
+    unsafe_code,
+    reason = "Load the test CLAP library and lend a native window"
+)]
 mod clap;
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Construct an AppKit test window")]
 mod mac;
 #[cfg(target_os = "macos")]
 use mac::Window;
@@ -11,9 +17,11 @@ mod x11;
 #[cfg(target_os = "linux")]
 use x11::Window;
 #[cfg(windows)]
+#[expect(unsafe_code, reason = "Construct a Win32 test window")]
 mod win;
 #[cfg(windows)]
 use win::Window;
+#[expect(unsafe_code, reason = "Exercise the VST3 module and COM interfaces")]
 mod vst;
 
 use anyhow::Result;

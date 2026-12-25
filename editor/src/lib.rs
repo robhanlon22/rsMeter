@@ -1,4 +1,5 @@
 //! GPUI meter shared by the standalone app and native plug-in editors.
+#![forbid(unsafe_code)]
 mod plot;
 mod session;
 mod sweep;

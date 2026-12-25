@@ -102,6 +102,10 @@ impl Setup {
 
 /// # Safety
 /// The host retains the observer and its context until removal or close.
+#[expect(
+    unsafe_code,
+    reason = "Store a host-owned render callback and its context"
+)]
 pub(super) unsafe extern "C" fn add_notify(
     unit: &Plugin,
     function: Option<Proc>,
@@ -135,6 +139,7 @@ pub(super) extern "C" fn remove_notify(
 }
 
 impl Setup {
+    #[expect(unsafe_code, reason = "Read transport via the registered AU callbacks")]
     pub(super) fn transport(&self) -> Transport {
         let host = self.host;
         let mut playing = 0;

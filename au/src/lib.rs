@@ -61,6 +61,7 @@ struct Plugin {
 
 // SAFETY: This is the unique symbol named by the bundle's AudioComponents entry.
 // The host supplies a live description and takes ownership of the interface.
+#[expect(unsafe_code, reason = "Export the AU factory named by the bundle")]
 #[unsafe(export_name = "rsMeterFactory")]
 extern "C" fn factory(
     request: Option<&AudioComponentDescription>,

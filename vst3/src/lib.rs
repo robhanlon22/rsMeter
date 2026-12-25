@@ -47,6 +47,7 @@ fn info() -> PClassInfo {
     }
 }
 
+#[expect(unsafe_code, reason = "VST3 factory ABI and host-owned output slots")]
 impl IPluginFactoryTrait for Factory {
     unsafe fn getFactoryInfo(&self, output: *mut PFactoryInfo) -> tresult {
         if output.is_null() {
@@ -110,6 +111,7 @@ impl IPluginFactoryTrait for Factory {
     }
 }
 
+#[expect(unsafe_code, reason = "VST3 extended class descriptor ABI")]
 impl IPluginFactory2Trait for Factory {
     unsafe fn getClassInfo2(&self, index: i32, output: *mut PClassInfo2) -> tresult {
         if index != 0 || output.is_null() {
@@ -134,6 +136,7 @@ impl IPluginFactory2Trait for Factory {
 }
 
 // SAFETY: Exactly one set of ABI entry points per native module. Never retain handles.
+#[expect(unsafe_code, reason = "SDK module entry symbol")]
 #[cfg_attr(target_os = "macos", unsafe(export_name = "bundleEntry"))]
 #[cfg_attr(target_os = "linux", unsafe(export_name = "ModuleEntry"))]
 #[cfg_attr(windows, unsafe(export_name = "InitDll"))]
@@ -142,6 +145,7 @@ extern "system" fn enter(#[cfg(not(windows))] _handle: *mut c_void) -> bool {
 }
 
 // SAFETY: Paired with the module entry above.
+#[expect(unsafe_code, reason = "SDK module exit symbol")]
 #[cfg_attr(target_os = "macos", unsafe(export_name = "bundleExit"))]
 #[cfg_attr(target_os = "linux", unsafe(export_name = "ModuleExit"))]
 #[cfg_attr(windows, unsafe(export_name = "ExitDll"))]
@@ -150,6 +154,7 @@ extern "system" fn exit() -> bool {
 }
 
 // SAFETY: The host takes ownership of one factory reference.
+#[expect(unsafe_code, reason = "SDK factory symbol")]
 #[unsafe(export_name = "GetPluginFactory")]
 extern "system" fn factory() -> *mut IPluginFactory {
     ComWrapper::new(Factory)

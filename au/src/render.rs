@@ -50,6 +50,10 @@ struct Request {
     operation: Operation,
 }
 
+#[expect(
+    unsafe_code,
+    reason = "Borrow the timestamp and buffer list during synchronous AU callbacks"
+)]
 impl Request {
     fn render_key(&self, setup: &Setup) -> Option<RenderKey> {
         // Process consumes caller-supplied samples on every call.
@@ -228,6 +232,10 @@ impl Request {
 /// Aligned, non-null pointers refer to a live timestamp and a writable variable-size
 /// list for this call. Process requires initialized samples unless silent.
 /// Installed callbacks uphold these invariants through the final notification.
+#[expect(
+    unsafe_code,
+    reason = "Validate the raw AU callback arguments before use"
+)]
 unsafe fn execute(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -290,6 +298,7 @@ unsafe fn execute(
 /// # Safety
 /// An aligned, non-null timestamp and output list must remain valid during
 /// synchronous callbacks. List storage and declared output bytes are writable.
+#[expect(unsafe_code, reason = "AU render ABI")]
 pub(super) unsafe extern "C" fn render(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -305,6 +314,7 @@ pub(super) unsafe extern "C" fn render(
 /// # Safety
 /// The same requirements as render apply. Non-silent input buffers must
 /// contain initialized planar floats for every requested frame.
+#[expect(unsafe_code, reason = "AU in-place process ABI")]
 pub(super) unsafe extern "C" fn process(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -345,6 +355,7 @@ impl<T: Default + Copy> Stereo<T> {
     }
 
     /// Non-silent planes must contain initialized samples for their declared size.
+    #[expect(unsafe_code, reason = "Read the validated AU input planes")]
     unsafe fn capture(
         &mut self,
         input: &[AudioBuffer; 2],
@@ -386,6 +397,7 @@ impl<T: Default + Copy> Stereo<T> {
     }
 
     /// Each destination is either writable for the block or requests a loan.
+    #[expect(unsafe_code, reason = "Copy into validated AU output planes")]
     unsafe fn deliver(&mut self, output: &mut [AudioBuffer; 2], frames: usize) {
         let bytes = (frames * size_of::<T>()) as u32;
         // A host may reuse the previous right loan as its left destination
@@ -416,6 +428,7 @@ impl<T: Default + Copy> Stereo<T> {
     }
 }
 
+#[forbid(unsafe_code)]
 impl Engine {
     pub(super) fn prepare(&mut self, setup: &Setup) -> Status {
         let [input, output] = setup.formats;
@@ -443,4 +456,8 @@ impl Engine {
 }
 
 #[cfg(test)]
+#[expect(
+    unsafe_code,
+    reason = "Call the AU render ABI with local lists and callbacks"
+)]
 mod tests;

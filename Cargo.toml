@@ -46,7 +46,9 @@ strip = "symbols"
 trim-paths = "object"
 
 [workspace.lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "forbid"
+unfulfilled_lint_expectations = "deny"
 rust_2018_idioms = { level = "warn", priority = -1 }
 missing_docs = "warn"
 unreachable_pub = "warn"
@@ -54,7 +56,8 @@ missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-undocumented_unsafe_blocks = "deny"
+undocumented_unsafe_blocks = "forbid"
+missing_safety_doc = "deny"
 unwrap_used = "warn"
 missing_panics_doc = "warn"
 missing_errors_doc = "warn"

@@ -15,7 +15,7 @@ use the Rust implementation at build time and at run time.
 | [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [column.rs](meter/src/score/column.rs), [ribbon.rs](meter/src/score/ribbon.rs), [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
 | [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [sweep.rs](editor/src/sweep.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
 
-The [standalone app](app/src/main.rs) owns its GPUI event loop. A plug-in
+The [standalone app](app/src/standalone.rs) owns its GPUI event loop. A plug-in
 lets the host own its window and event loop. The pinned `airwindows-gpui`
 crate handles native AppKit, Win32 and X11 windows, rendering, input and
 visibility. All meter drawing lives here, including the scales and compact
@@ -123,6 +123,32 @@ events can change that behavior in the middle of a block.
 The identities follow the rsAirwindows namespace. The two Audio Units have
 distinct subtypes so a host can list both. There are no parameters that
 affect sound.
+
+## Unsafe boundaries
+
+The meter and GPUI editor crates forbid unsafe Rust. The standalone input
+and event loop, production CLAP audio and editor code, and AUv2 preset
+decoder do too. The native adapters borrow the host's buffers for one
+callback. Only samples and slices reach the analyzer. No borrowed host
+buffer enters the measurement history or reaches the editor.
+
+The 0.3.0 sources contain 100 explicit production `unsafe { … }` blocks
+across all platforms. This counts each block once, including conditional
+code. It excludes declarations, generated code, dependencies and 63 blocks
+in tests, examples, benchmarks and the validation host.
+
+| Boundary | Blocks | What to review |
+| --- | ---: | --- |
+| [AUv2](au/src) | 32 | [Property storage and callbacks](au/src/properties.rs), [buffer lists](au/src/render.rs), transport and the Cocoa view |
+| [AUv3](auv3/src) | 35 | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) |
+| [VST3](vst3/src) | 32 | COM callbacks, host streams, parent windows and [channel planes](vst3/src/audio/planes.rs) |
+| [Linux startup](app/src/main.rs) | 1 | Select the X11 graphics driver before the standalone app starts threads |
+
+Review the contracts on unsafe declarations as well. In particular, the
+AUv3 transport block can cross threads only because the host supplies it
+for rendering. The engine takes an exclusive borrow before calling it.
+The host must keep its pointers valid for the agreed sizes and lifetimes.
+Null, alignment and length checks alone cannot establish that guarantee.
 
 ## Verification
 

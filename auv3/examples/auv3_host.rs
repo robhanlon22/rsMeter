@@ -4,6 +4,7 @@
 mod input;
 
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Host the AUv3 controller in AppKit")]
 fn main() -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use objc2::{MainThreadMarker, MainThreadOnly, msg_send, rc::Retained};
@@ -119,6 +120,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Run AudioToolbox render and resource checks")]
 fn check(unit: &objc2_audio_toolbox::AUAudioUnit, rate: f64) -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use block2::RcBlock;

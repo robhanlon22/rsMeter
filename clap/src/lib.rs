@@ -1,7 +1,9 @@
 //! Native CLAP shell. Activation moves the preallocated meter onto the audio
 //! thread. Only its read side and the editor preferences stay on the main thread.
-#![cfg_attr(not(test), deny(unsafe_code))]
+// Clack exports the ABI symbol. Its macro supplies the symbol's own lint scope.
+#[cfg_attr(not(test), forbid(unsafe_code))]
 mod audio;
+#[forbid(unsafe_code)]
 mod gui;
 
 use audio::Processor;

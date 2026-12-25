@@ -1,7 +1,7 @@
 //! AUAudioUnit subclass. The host changes formats while resources are released.
 use crate::{
     fail,
-    render::{Internal, Render},
+    render::{Host, Internal, Render},
 };
 use block2::DynBlock;
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained, runtime::Bool};
@@ -59,6 +59,7 @@ define_class!(
             NSArray::from_retained_slice(&[default_preset()])
         }
 
+        #[expect(unsafe_code, reason = "Read the format offered by AVFoundation")]
         #[unsafe(method(shouldChangeToFormat:forBus:))]
         fn accepts(&self, format: &AVAudioFormat, _: &AUAudioUnitBus) -> Bool {
             // SAFETY: The bus retains the proposed format for this call. Confirm
@@ -72,6 +73,7 @@ define_class!(
         }
 
         // SAFETY: Called by the host with a nullable NSError output pointer.
+        #[expect(unsafe_code, reason = "Allocate native AU resources and report NSError")]
         #[unsafe(method(allocateRenderResourcesAndReturnError:))]
         fn allocate(&self, error: *mut *mut NSError) -> Bool {
             // SAFETY: Forward the original NSError pointer to the superclass.
@@ -90,6 +92,7 @@ define_class!(
             }
         }
 
+        #[expect(unsafe_code, reason = "Release native AU resources")]
         #[unsafe(method(deallocateRenderResources))]
         fn release_resources(&self) {
             self.ivars().render.release();
@@ -121,6 +124,7 @@ define_class!(
     }
 );
 
+#[expect(unsafe_code, reason = "Construct the native AUAudioUnitPreset")]
 fn default_preset() -> Retained<AUAudioUnitPreset> {
     // SAFETY: Set both properties on a fresh preset before publishing it.
     unsafe {
@@ -131,6 +135,10 @@ fn default_preset() -> Retained<AUAudioUnitPreset> {
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "Construct and configure the AUAudioUnit and its buses"
+)]
 pub(super) unsafe fn make(
     desc: AudioComponentDescription,
     meter: Meter,
@@ -182,6 +190,7 @@ pub(super) unsafe fn make(
     Some(unit.into_super())
 }
 
+#[expect(unsafe_code, reason = "Read a borrowed AVAudioFormat description")]
 fn description(busses: &AUAudioUnitBusArray) -> AudioStreamBasicDescription {
     // SAFETY: We always construct a one-bus array. The stream description is
     // valid until the retained AVAudioFormat goes out of scope.
@@ -205,6 +214,10 @@ fn supported(fmt: &AudioStreamBasicDescription) -> bool {
 }
 
 impl Unit {
+    #[expect(
+        unsafe_code,
+        reason = "Query AU transport and allocate render resources"
+    )]
     fn configure(&self) -> bool {
         let state = self.ivars();
         let (Some(input), Some(output)) = (state.inputs.get(), state.outputs.get()) else {
@@ -215,12 +228,12 @@ impl Unit {
             return false;
         }
         // SAFETY: This runs at allocation while the host's transport block is
-        // stable. Render copies the block before leaving this scope.
+        // stable. Host retains the block for the render thread.
         unsafe {
             state.render.prepare(
                 fmt.mSampleRate,
                 self.maximumFramesToRender(),
-                self.transportStateBlock(),
+                Host::retain(self.transportStateBlock()),
             )
         }
     }
