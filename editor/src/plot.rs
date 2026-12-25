@@ -1,8 +1,8 @@
 //! Geometry in the original 600-unit coordinates. A sweep advances by one
 //! logical pixel per window, and reflows from retained columns on resize.
+use crate::sweep::Sweep;
 use gpui::{Bounds, ContentMask, Pixels, Rgba, Window, fill, point, px, quad, rgb, size};
 use rs_meter::{Balance, Column, Dots, HISTORY};
-use std::collections::VecDeque;
 
 pub(super) const ORANGE: u32 = 0xff903d;
 pub(super) const BLUE: u32 = 0x80d4f3;
@@ -53,9 +53,7 @@ impl<'a> Plot<'a> {
     pub(super) fn paint(
         window: &'a mut Window,
         bounds: Bounds<Pixels>,
-        columns: &VecDeque<Column>,
-        sequence: u64,
-        balance: Balance,
+        sweep: &Sweep,
         compact: bool,
     ) {
         let scale = f32::from(bounds.size.height) / 600.;
@@ -70,6 +68,7 @@ impl<'a> Plot<'a> {
                 scale,
                 width,
             };
+            let columns = &sweep.columns;
             let last = columns.back();
             let tone = last.map_or(rgb(PAPER), |c| color(c.tone));
             plot.rect(0., 0., width, 600., if compact { tone } else { rgb(PAPER) });
@@ -83,7 +82,7 @@ impl<'a> Plot<'a> {
                 }
             }
             let limit = (width as usize).clamp(1, HISTORY);
-            let head = (sequence % limit as u64) as usize;
+            let head = (sweep.sequence % limit as u64) as usize;
             let visible = columns.len().min(limit);
             let step = width / limit as f32;
             let begin = (head + limit - visible) % limit;
@@ -92,7 +91,7 @@ impl<'a> Plot<'a> {
                 plot.column(x, step, column);
             }
             if let Some(column) = last {
-                plot.cursor(head as f32 * step, column, balance);
+                plot.cursor(head as f32 * step, column, sweep.balance());
             }
         });
     }

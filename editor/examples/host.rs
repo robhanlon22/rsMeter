@@ -4,6 +4,10 @@
 mod stimulus;
 
 #[cfg(target_os = "macos")]
+#[expect(
+    unsafe_code,
+    reason = "Lend a native AppKit window to the editor under test"
+)]
 fn main() -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use objc2::{MainThreadMarker, MainThreadOnly};

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Reduced the work per stereo sample and sped up rebuilding the score when you reopen the editor. Scores and measurements match 0.2.0.
+- Fixed cases where reusing a buffer on the opposite channel in AUv2 or AUv3 could duplicate one channel. AUv3 also checks both input channels before accepting a block.
+- The standalone WAV reader handles integer and floating-point files without a boxed decoder. Plug-in IDs, saved settings, controls and zero latency are unchanged.
+
 ## 0.2.0
 
 - Ported Chris Johnson’s [update to Meter’s score](https://github.com/airwindows/Meter/commit/103a75799695c387063ec824160b259453574854). The score now takes the spread of dark dots across the ribbon into account and gives quiet parts of a fade more weight.

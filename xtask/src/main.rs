@@ -1,4 +1,5 @@
 //! Repository checks and packaging without modifying plug-in search paths.
+#![forbid(unsafe_code)]
 #[cfg(target_os = "macos")]
 mod macos;
 

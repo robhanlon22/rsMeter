@@ -4,6 +4,7 @@
 mod input;
 
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Host the AUv3 controller in AppKit")]
 fn main() -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use objc2::{MainThreadMarker, MainThreadOnly, msg_send, rc::Retained};
@@ -119,6 +120,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "Run AudioToolbox render and resource checks")]
 fn check(unit: &objc2_audio_toolbox::AUAudioUnit, rate: f64) -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use block2::RcBlock;
@@ -157,7 +159,7 @@ fn check(unit: &objc2_audio_toolbox::AUAudioUnit, rate: f64) -> anyhow::Result<(
     }
     let pull = RcBlock::new(
         move |_: NonNull<Flags>,
-              _: NonNull<AudioTimeStamp>,
+              time: NonNull<AudioTimeStamp>,
               n: u32,
               _: isize,
               data: NonNull<AudioBufferList>| {
@@ -165,6 +167,12 @@ fn check(unit: &objc2_audio_toolbox::AUAudioUnit, rate: f64) -> anyhow::Result<(
             let list = unsafe { data.cast::<Stereo>().as_mut() };
             if n as usize != N || list.count != 2 {
                 return -50;
+            }
+            // Exercise both normal and crossed planes with loaned buffers,
+            // host buffers and bypass. The logical stereo pair stays the same.
+            // SAFETY: The host below sets a valid sample time for every pull.
+            if unsafe { time.as_ref().mSampleTime } >= (4 * N) as f64 {
+                list.buffers.swap(0, 1);
             }
             for (buffer, src) in list.buffers.iter_mut().zip(&samples) {
                 if buffer.mData.is_null() || buffer.mDataByteSize < bytes {

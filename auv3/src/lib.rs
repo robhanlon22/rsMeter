@@ -12,6 +12,10 @@ pub fn register() -> &'static AnyClass {
     controller::Controller::class()
 }
 
+#[expect(
+    unsafe_code,
+    reason = "Autorelease an NSError into a caller-owned slot"
+)]
 unsafe fn fail(slot: *mut *mut NSError, code: i32) {
     if !slot.is_null() {
         // SAFETY: The caller provided an NSError** output slot. Return a +0 error.

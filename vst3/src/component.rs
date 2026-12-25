@@ -49,6 +49,7 @@ impl Class for Component {
     );
 }
 
+#[expect(unsafe_code, reason = "VST3 requires unsafe initialization callbacks")]
 impl IPluginBaseTrait for Component {
     unsafe fn initialize(&self, _: *mut FUnknown) -> tresult {
         kResultOk
@@ -67,6 +68,10 @@ pub(super) fn bus(media: MediaType, direction: BusDirection, index: i32) -> bool
         )
 }
 
+#[expect(
+    unsafe_code,
+    reason = "VST3 bus and state callbacks use host-owned pointers"
+)]
 impl IComponentTrait for Component {
     unsafe fn getControllerClassId(&self, _: *mut TUID) -> tresult {
         // Single-component model. Query IEditController on this component.
@@ -149,7 +154,10 @@ impl IComponentTrait for Component {
     unsafe fn setState(&self, stream: *mut IBStream) -> tresult {
         let mut data = [0; STATE_SIZE];
         // SAFETY: The host lends the stream for the duration of this call.
-        if unsafe { transfer(stream, &mut data, false) } && self.session.restore(&data).is_some() {
+        let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
+            return kResultFalse;
+        };
+        if transfer(stream, &mut data, false) && self.session.restore(&data).is_some() {
             kResultOk
         } else {
             kResultFalse
@@ -158,7 +166,10 @@ impl IComponentTrait for Component {
 
     unsafe fn getState(&self, stream: *mut IBStream) -> tresult {
         // SAFETY: The host lends the stream for the duration of this call.
-        if unsafe { transfer(stream, &mut self.session.state(), true) } {
+        let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
+            return kResultFalse;
+        };
+        if transfer(stream, &mut self.session.state(), true) {
             kResultOk
         } else {
             kResultFalse
@@ -166,11 +177,12 @@ impl IComponentTrait for Component {
     }
 }
 
-unsafe fn transfer(stream: *mut IBStream, mut bytes: &mut [u8], write: bool) -> bool {
-    // SAFETY: Caller supplies a live borrowed stream or null.
-    let Some(stream) = (unsafe { ComRef::from_raw(stream) }) else {
-        return false;
-    };
+#[expect(
+    unsafe_code,
+    reason = "Use a borrowed VST3 IBStream for state transfer"
+)]
+fn transfer(stream: ComRef<'_, IBStream>, data: &mut [u8; STATE_SIZE], write: bool) -> bool {
+    let mut bytes = &mut data[..];
     while !bytes.is_empty() {
         let mut count = 0;
         let ptr = bytes.as_mut_ptr().cast();
@@ -191,6 +203,7 @@ unsafe fn transfer(stream: *mut IBStream, mut bytes: &mut [u8], write: bool) -> 
     true
 }
 
+#[expect(unsafe_code, reason = "Borrow the host channel attributes")]
 impl IInfoListenerTrait for Component {
     unsafe fn setChannelContextInfos(&self, list: *mut IAttributeList) -> tresult {
         // SAFETY: The host lends the channel attributes for the call.
@@ -207,6 +220,10 @@ impl IInfoListenerTrait for Component {
 }
 
 // No parameters or controller-specific state. Every view observes the same session.
+#[expect(
+    unsafe_code,
+    reason = "VST3 controller ABI and host-provided view name"
+)]
 impl IEditControllerTrait for Component {
     unsafe fn setComponentState(&self, _: *mut IBStream) -> tresult {
         kResultOk

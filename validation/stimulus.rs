@@ -1,4 +1,5 @@
 //! Numeric fixtures shared by the reference checks and editor harness.
+#![forbid(unsafe_code)]
 pub(crate) fn samples(seed: u32, n: u32, w: u32, i: u32) -> [f64; 2] {
     let a = (f64::from(seed >> 16) - 32768.) / 32768.;
     let b = (f64::from(seed & 65535) - 32768.) / 32768.;

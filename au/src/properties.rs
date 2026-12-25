@@ -1,5 +1,5 @@
 //! Property validation and Core Foundation ownership at the AU boundary.
-use crate::render::{Callback, Format, Source};
+use crate::setup::{Callback, Format, Source};
 use crate::{BUSY, Plugin, Status, guard, state, view};
 use objc2_audio_toolbox::{
     self as au, AUChannelInfo, AUPreset, AudioUnit, AudioUnitCocoaViewInfo, AudioUnitConnection,
@@ -9,7 +9,8 @@ use objc2_core_audio_types::{
     AudioStreamBasicDescription, kAudioFormatFlagIsNonInterleaved,
     kAudioFormatFlagsNativeFloatPacked, kAudioFormatLinearPCM,
 };
-use objc2_core_foundation::{CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
+use rs_meter::Precision;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
@@ -31,6 +32,7 @@ pub(super) struct Listener {
 
 /// # Safety
 /// The host must keep the callback and context valid through removal or close.
+#[expect(unsafe_code, reason = "Register a host-owned AU listener")]
 pub(super) unsafe extern "C" fn listen(
     unit: &Plugin,
     id: u32,
@@ -84,6 +86,7 @@ pub(super) extern "C" fn remove_exact(
     unregister(unit, id, function, Some(context))
 }
 
+#[expect(unsafe_code, reason = "Call the registered AU property listeners")]
 pub(super) fn changed(unit: &Plugin, id: u32, scope: u32, elem: u32) {
     if let Ok(listeners) = unit.listeners.try_borrow() {
         for listener in listeners.iter().filter(|l| l.id == id) {
@@ -96,7 +99,11 @@ pub(super) fn changed(unit: &Plugin, id: u32, scope: u32, elem: u32) {
     }
 }
 
-fn stream(Format { rate, bytes }: Format) -> AudioStreamBasicDescription {
+fn stream(Format { rate, precision }: Format) -> AudioStreamBasicDescription {
+    let bytes = match precision {
+        Precision::Single => size_of::<f32>() as u32,
+        Precision::Double => size_of::<f64>() as u32,
+    };
     AudioStreamBasicDescription {
         mSampleRate: rate,
         mFormatID: kAudioFormatLinearPCM,
@@ -171,6 +178,7 @@ pub(super) extern "C" fn info(
 
 // Output storage comes from C and may have arbitrary alignment. Check the
 // selected SDK type against the advertised size before touching host memory.
+#[expect(unsafe_code, reason = "Write a possibly unaligned AU result")]
 fn write<T: Copy>(output: &mut [MaybeUninit<u8>], value: T) -> Status {
     if output.len() != size_of::<T>() {
         return Err(INVALID);
@@ -183,6 +191,7 @@ fn write<T: Copy>(output: &mut [MaybeUninit<u8>], value: T) -> Status {
 /// # Safety
 /// Data must hold the declared number of writable bytes. Core Foundation
 /// property values are returned at +1 for the caller to release.
+#[expect(unsafe_code, reason = "Borrow the AU property output storage")]
 pub(super) unsafe extern "C" fn get(
     unit: &Plugin,
     id: u32,
@@ -260,9 +269,13 @@ fn supported_rate(rate: f64) -> Result<f64, i32> {
 fn validate(description: AudioStreamBasicDescription) -> Result<Format, i32> {
     let format = Format {
         rate: supported_rate(description.mSampleRate)?,
-        bytes: description.mBytesPerFrame,
+        precision: match description.mBytesPerFrame {
+            4 => Precision::Single,
+            8 => Precision::Double,
+            _ => return Err(au::kAudioUnitErr_FormatNotSupported),
+        },
     };
-    if !matches!(format.bytes, 4 | 8) || description != stream(format) {
+    if description != stream(format) {
         return Err(au::kAudioUnitErr_FormatNotSupported);
     }
     Ok(format)
@@ -286,7 +299,10 @@ fn connect(
 
     // The upstream unit can call back into us. Query it before borrowing
     // setup, then publish the validated input format and source together.
-    let mut format = stream(Format { rate: 0., bytes: 4 });
+    let mut format = stream(Format {
+        rate: 0.,
+        precision: Precision::Single,
+    });
     let expected = size_of_val(&format) as u32;
     let mut size = expected;
     let status = read_format(&mut format, &mut size);
@@ -316,6 +332,10 @@ fn connect(
 /// size. `ClassInfo` must be a valid Core Foundation property list and a
 /// non-null `PresentPreset` name must be a live CF object. The host keeps
 /// connections and callback contexts live until replacement or close.
+#[expect(
+    unsafe_code,
+    reason = "Decode the host ABI for the selected AU property"
+)]
 pub(super) unsafe extern "C" fn set(
     unit: &Plugin,
     id: u32,
@@ -355,11 +375,18 @@ pub(super) unsafe extern "C" fn set(
         let bus = scope.saturating_sub(1) as usize;
         match id {
             au::kAudioUnitProperty_ClassInfo => {
-                // SAFETY: ClassInfo contains one pointer to a live host property list.
-                unsafe {
+                // SAFETY: ClassInfo supplies a live property list. Its dictionaries
+                // have string keys and CFType values. Check the container here,
+                // then let the safe decoder check each individual value.
+                let dictionary: &state::Preset = unsafe {
                     let object = data.cast::<*const CFType>().read_unaligned();
-                    state::load(unit, object.as_ref().ok_or(INVALID)?)
-                }?;
+                    object
+                        .as_ref()
+                        .and_then(CFType::downcast_ref::<CFDictionary>)
+                        .ok_or(INVALID)?
+                        .cast_unchecked()
+                };
+                state::load(unit, dictionary)?;
                 changed(unit, au::kAudioUnitProperty_PresentPreset, GLOBAL, 0);
             }
             au::kAudioUnitProperty_PresentPreset => {

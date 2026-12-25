@@ -41,6 +41,7 @@ pub struct Reading {
 #[derive(Clone, Copy, Debug)]
 struct Timing {
     rate: f64,
+    precision: Precision,
     samples: u32,
     crossing: f64,
     position: f64,
@@ -49,23 +50,21 @@ struct Timing {
 }
 
 impl Timing {
-    fn new(rate: f64, precision: Precision) -> Result<Self, InvalidRate> {
-        if !crate::SAMPLE_RATES.contains(&rate) {
-            return Err(InvalidRate);
-        }
+    fn new(rate: f64, precision: Precision) -> Self {
         let (slew, weight) = match precision {
             Precision::Single => (1.0, 161.8),
             Precision::Double => (1.618, f64::from(161.8_f32)),
         };
-        Ok(Self {
+        Self {
             rate,
+            precision,
             // The original increments first, then tests >, including at exact integers.
             samples: ((1881.0 / 44100.0) * rate) as u32 + 1,
             crossing: (1.0 / rate) * 44100.0,
             position: 1.0 / rate,
             slew_position: slew / rate,
             weight: weight / rate,
-        })
+        }
     }
 }
 
@@ -109,6 +108,7 @@ fn follow(state: &mut f64, input: f64, amount: f64) {
 }
 
 impl Channel {
+    #[inline]
     fn observe(&mut self, input: f64, timing: Timing) {
         // Only sanitize the measurement tap. The host's actual audio is untouched.
         let sample = if input.is_finite() {
@@ -185,8 +185,11 @@ impl Analyzer {
     /// # Errors
     /// Returns [`InvalidRate`] for non-finite or out-of-range rates.
     pub fn new(rate: f64, precision: Precision) -> Result<Self, InvalidRate> {
+        if !crate::SAMPLE_RATES.contains(&rate) {
+            return Err(InvalidRate);
+        }
         Ok(Self {
-            timing: Timing::new(rate, precision)?,
+            timing: Timing::new(rate, precision),
             channels: Default::default(),
             count: 0,
         })
@@ -198,8 +201,9 @@ impl Analyzer {
     }
 
     pub(crate) fn set_precision(&mut self, precision: Precision) {
-        self.timing = Timing::new(self.timing.rate, precision)
-            .expect("the active sample rate has already been validated");
+        if self.timing.precision != precision {
+            self.timing = Timing::new(self.timing.rate, precision);
+        }
     }
 
     /// Discard a partial window and all filter memory.
@@ -209,7 +213,9 @@ impl Analyzer {
     }
 
     /// Observe a stereo sample, emitting all 18 readings together at a window boundary.
-    #[inline]
+    // Keep the sample loop in its caller. An out-of-line push has to return an
+    // Option<Frame> for every pair, even between completed windows.
+    #[inline(always)]
     pub fn push(&mut self, samples: [f64; 2]) -> Option<Frame> {
         for (channel, input) in self.channels.iter_mut().zip(samples) {
             channel.observe(input, self.timing);

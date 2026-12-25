@@ -1,137 +1,12 @@
 //! Audio Unit I/O. Buffer lists contain two planar f32 or f64 buffers,
 //! supplied by either the host or the unit, including in-place operation.
+use crate::setup::{Handler, Setup, Source};
 use crate::{BUSY, Plugin, Status, guard, properties};
-use objc2_audio_toolbox::{
-    self as au, AURenderCallbackStruct, AudioUnitConnection, AudioUnitRenderActionFlags,
-};
+use objc2_audio_toolbox::{self as au, AudioUnitRenderActionFlags as Flags};
 use objc2_core_audio_types::{AudioBuffer, AudioBufferList, AudioTimeStamp, AudioTimeStampFlags};
-use rs_meter::{Meter, Precision, Transport};
-use std::ffi::c_void;
-use std::ptr::NonNull;
-use std::ptr::null_mut;
+use rs_meter::{Meter, Precision};
+use std::ptr::{NonNull, null_mut};
 use std::sync::atomic::Ordering::Relaxed;
-
-type Flags = AudioUnitRenderActionFlags;
-// Unlike a Rust reference, the host's opaque callback context may be null.
-type Proc = unsafe extern "C" fn(
-    *mut c_void,
-    *mut Flags,
-    *const AudioTimeStamp,
-    u32,
-    u32,
-    *mut AudioBufferList,
-) -> i32;
-
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct Callback {
-    function: Option<Proc>,
-    context: *mut c_void,
-}
-
-const _: () = assert!(
-    size_of::<Callback>() == size_of::<AURenderCallbackStruct>(),
-    "callback layout must match the SDK"
-);
-
-#[derive(Clone, Copy)]
-pub(super) struct Handler {
-    function: Proc,
-    context: *mut c_void,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Source {
-    None,
-    Callback(Handler),
-    Connection(AudioUnitConnection),
-}
-
-impl From<Callback> for Source {
-    fn from(callback: Callback) -> Self {
-        match callback.function {
-            Some(function) => Self::Callback(Handler {
-                function,
-                context: callback.context,
-            }),
-            None => Self::None,
-        }
-    }
-}
-
-pub(super) struct Setup {
-    pub(super) formats: [Format; 2],
-    pub(super) host: au::HostCallbackInfo,
-    pub(super) max_frames: u32,
-    pub(super) allocate: [bool; 2],
-    pub(super) source: Source,
-    source_revision: u64,
-    notify: Vec<Handler>,
-}
-
-impl Default for Setup {
-    fn default() -> Self {
-        Self {
-            formats: [Format {
-                rate: 44100.,
-                bytes: 4,
-            }; 2],
-            host: au::HostCallbackInfo {
-                hostUserData: null_mut(),
-                beatAndTempoProc: None,
-                musicalTimeLocationProc: None,
-                transportStateProc: None,
-                transportStateProc2: None,
-            },
-            max_frames: 4096,
-            allocate: [true; 2],
-            source: Source::None,
-            source_revision: 0,
-            notify: Vec::new(),
-        }
-    }
-}
-
-impl Setup {
-    pub(super) fn set_source(&mut self, source: Source) {
-        self.source = source;
-        self.source_revision = self.source_revision.wrapping_add(1);
-    }
-}
-
-/// # Safety
-/// The host retains the observer and its context until removal or close.
-pub(super) unsafe extern "C" fn add_notify(
-    unit: &Plugin,
-    function: Option<Proc>,
-    context: *mut c_void,
-) -> i32 {
-    guard(|| {
-        let function = function.ok_or(au::kAudioUnitErr_InvalidParameter)?;
-        unit.setup
-            .try_borrow_mut()
-            .map_err(|_| BUSY)?
-            .notify
-            .push(Handler { function, context });
-        Ok(())
-    })
-}
-
-pub(super) extern "C" fn remove_notify(
-    unit: &Plugin,
-    function: Option<Proc>,
-    context: *mut c_void,
-) -> i32 {
-    guard(|| {
-        let function = function.ok_or(au::kAudioUnitErr_InvalidParameter)?;
-        unit.setup
-            .try_borrow_mut()
-            .map_err(|_| BUSY)?
-            .notify
-            .retain(|cb| cb.context != context || !std::ptr::fn_addr_eq(cb.function, function));
-        Ok(())
-    })
-}
 
 // CoreAudio's declared AudioBufferList has a variable-length trailing array.
 #[repr(C)]
@@ -160,7 +35,7 @@ enum RenderTime {
 /// Only bus zero can reach the kernel. A new source can start at the
 /// previous source's time without a reset.
 #[derive(Clone, Copy, PartialEq)]
-pub(super) struct RenderKey {
+struct RenderKey {
     time: RenderTime,
     frames: u32,
     source_revision: u64,
@@ -172,13 +47,17 @@ struct Request {
     time: NonNull<AudioTimeStamp>,
     data: NonNull<AudioBufferList>,
     frames: u32,
-    bytes: u32,
+    operation: Operation,
 }
 
+#[expect(
+    unsafe_code,
+    reason = "Borrow the timestamp and buffer list during synchronous AU callbacks"
+)]
 impl Request {
-    fn render_key(&self, operation: Operation, setup: &Setup) -> Option<RenderKey> {
+    fn render_key(&self, setup: &Setup) -> Option<RenderKey> {
         // Process consumes caller-supplied samples on every call.
-        if matches!(operation, Operation::Process) || self.frames == 0 {
+        if matches!(self.operation, Operation::Process) || self.frames == 0 {
             return None;
         }
         let stamp = self.time.as_ptr();
@@ -213,14 +92,14 @@ impl Request {
             count: 2,
             buffers: std::array::from_fn(|ch| {
                 let data = if setup.allocate[0] {
-                    kernel.input[ch][..self.frames as usize].fill(T::default());
-                    kernel.input[ch].as_mut_ptr().cast()
+                    kernel.scratch[ch][..self.frames as usize].fill(T::default());
+                    kernel.scratch[ch].as_mut_ptr().cast()
                 } else {
                     null_mut()
                 };
                 AudioBuffer {
                     mNumberChannels: 1,
-                    mDataByteSize: self.frames * self.bytes,
+                    mDataByteSize: self.frames * size_of::<T>() as u32,
                     mData: data,
                 }
             }),
@@ -279,9 +158,7 @@ impl Request {
         }
     }
 
-    fn output(&mut self, can_allocate: bool) -> Result<&mut [AudioBuffer], i32> {
-        let channels = 2;
-        let bytes = self.frames * self.bytes;
+    fn output(&mut self, bytes: u32, can_allocate: bool) -> Result<&mut [AudioBuffer; 2], i32> {
         // SAFETY: The host lends us a writable list for this request.
         // Check the count before accessing its tail. The exclusive borrow
         // ends before any subsequent call back into the host.
@@ -289,8 +166,7 @@ impl Request {
             if (*self.data.as_ptr()).mNumberBuffers != 2 {
                 return Err(au::kAudioUnitErr_FormatNotSupported);
             }
-            let first = (&raw mut (*self.data.as_ptr()).mBuffers).cast::<AudioBuffer>();
-            std::slice::from_raw_parts_mut(first, channels)
+            &mut self.data.cast::<List>().as_mut().buffers
         };
         for out in output.iter() {
             let writable = if out.mData.is_null() {
@@ -312,19 +188,17 @@ impl Request {
         setup: &Setup,
         kernel: &mut Stereo<T>,
         flags: &mut Flags,
-        operation: Operation,
     ) -> Status {
         let frames = self.frames as usize;
-        let channels = 2;
-        let bytes = self.frames * self.bytes;
-        let key = self.render_key(operation, setup);
+        let bytes = self.frames * size_of::<T>() as u32;
+        let key = self.render_key(setup);
         let cached = key.is_some() && key == kernel.last_render;
-        let pulled = if !cached && matches!(operation, Operation::Render(_)) {
+        let pulled = if !cached && matches!(self.operation, Operation::Render(_)) {
             if matches!(setup.source, Source::None) {
                 return Err(au::kAudioUnitErr_NoConnection);
             }
             // Reject a bad destination before advancing the source.
-            self.output(setup.allocate[1])?;
+            self.output(bytes, setup.allocate[1])?;
             Some(self.pull(setup, flags, kernel)?)
         } else {
             None
@@ -332,68 +206,24 @@ impl Request {
 
         // Recheck host-owned headers after the callback. Process and cached
         // renders reach this point directly and need only this check.
-        let output = self.output(setup.allocate[1])?;
-        if !cached {
-            let input = pulled
-                .as_ref()
-                .map_or(&*output, |list| &list.buffers[..channels]);
-            // A rejected pull must leave both channels of the previous timestamp intact.
-            let silent = flags.contains(Flags::UnitRenderAction_OutputIsSilence);
-            if !silent
-                && frames != 0
-                && input.iter().any(|src| {
-                    let ptr = src.mData.cast::<T>();
-                    src.mNumberChannels != 1
-                        || src.mDataByteSize < bytes
-                        || ptr.is_null()
-                        || !ptr.is_aligned()
-                })
-            {
-                return Err(au::kAudioUnitErr_FormatNotSupported);
-            }
-            for (ch, src) in input.iter().enumerate() {
-                let samples = &mut kernel.output[ch][..frames];
-                if silent || frames == 0 {
-                    samples.fill(T::default());
-                    continue;
-                }
-                // SAFETY: A successful pull (or AudioUnitProcess caller) provides
-                // this many initialized samples. Read before writing any outputs
-                // so host-supplied in-place and aliased channel buffers work.
-                unsafe { std::ptr::copy(src.mData.cast::<T>(), samples.as_mut_ptr(), frames) };
-            }
-            if !bypass {
-                let [l, r] = &kernel.output;
-                meter.process(setup.transport(), (0..frames).map(|i| [l[i], r[i]]));
-            }
-            if frames != 0 {
-                kernel.last_render = key;
-                kernel.silent = silent;
-            }
-        } else {
+        let output = self.output(bytes, setup.allocate[1])?;
+        if cached {
             flags.set(Flags::UnitRenderAction_OutputIsSilence, kernel.silent);
-        }
-        for (ch, out) in output.iter_mut().enumerate() {
-            // A downstream unit may process its copy in place. Keep the cached
-            // output private and reuse the finished pull buffer for AU storage.
-            let samples = &kernel.output[ch][..frames];
-            if out.mData.is_null() || out.mData == kernel.input[ch].as_mut_ptr().cast() {
-                let scratch = &mut kernel.input[ch][..frames];
-                scratch.copy_from_slice(samples);
-                out.mData = scratch.as_mut_ptr().cast();
-            } else {
-                // SAFETY: Checked writable mDataByteSize above, copy bytes to
-                // support unaligned or reused memory, including our own.
-                unsafe {
-                    std::ptr::copy(
-                        samples.as_ptr().cast::<u8>(),
-                        out.mData.cast(),
-                        bytes as usize,
-                    );
-                }
+        } else {
+            let input = pulled.as_ref().map_or(&*output, |list| &list.buffers);
+            let silent = flags.contains(Flags::UnitRenderAction_OutputIsSilence);
+            // SAFETY: A successful pull or Process supplies the input samples.
+            // Both channels are saved before any in-place output can overwrite them.
+            unsafe { kernel.capture(input, frames, silent, key)? };
+            if !bypass {
+                meter.process_planar(
+                    setup.transport(),
+                    kernel.cached.each_ref().map(|p| &p[..frames]),
+                );
             }
-            out.mDataByteSize = bytes;
         }
+        // SAFETY: The output descriptors were checked after the last pull.
+        unsafe { kernel.deliver(output, frames) };
         Ok(())
     }
 }
@@ -402,6 +232,10 @@ impl Request {
 /// Aligned, non-null pointers refer to a live timestamp and a writable variable-size
 /// list for this call. Process requires initialized samples unless silent.
 /// Installed callbacks uphold these invariants through the final notification.
+#[expect(
+    unsafe_code,
+    reason = "Validate the raw AU callback arguments before use"
+)]
 unsafe fn execute(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -430,7 +264,7 @@ unsafe fn execute(
                 .filter(|p| p.is_aligned())
                 .ok_or(au::kAudioUnitErr_InvalidParameter)?,
             frames,
-            bytes: setup.formats[0].bytes,
+            operation,
         };
         let mut empty = Flags::empty();
         let flags = action.unwrap_or(&mut empty);
@@ -438,8 +272,8 @@ unsafe fn execute(
         // A failed processor still owes the host a matching PostRenderError.
         let bypass = unit.bypass.load(Relaxed);
         let result = crate::catch_failure(|| match buffers {
-            Buffers::Single(stereo) => request.run(meter, bypass, &setup, stereo, flags, operation),
-            Buffers::Double(stereo) => request.run(meter, bypass, &setup, stereo, flags, operation),
+            Buffers::Single(stereo) => request.run(meter, bypass, &setup, stereo, flags),
+            Buffers::Double(stereo) => request.run(meter, bypass, &setup, stereo, flags),
         });
         let mut post = *flags | Flags::UnitRenderAction_PostRender;
         if let Err(error) = result {
@@ -464,6 +298,7 @@ unsafe fn execute(
 /// # Safety
 /// An aligned, non-null timestamp and output list must remain valid during
 /// synchronous callbacks. List storage and declared output bytes are writable.
+#[expect(unsafe_code, reason = "AU render ABI")]
 pub(super) unsafe extern "C" fn render(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -479,6 +314,7 @@ pub(super) unsafe extern "C" fn render(
 /// # Safety
 /// The same requirements as render apply. Non-silent input buffers must
 /// contain initialized planar floats for every requested frame.
+#[expect(unsafe_code, reason = "AU in-place process ABI")]
 pub(super) unsafe extern "C" fn process(
     unit: &Plugin,
     action: Option<&mut Flags>,
@@ -488,12 +324,6 @@ pub(super) unsafe extern "C" fn process(
 ) -> i32 {
     // SAFETY: The process contract also guarantees initialized input samples.
     unsafe { execute(unit, action, time, frames, data, Operation::Process) }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct Format {
-    pub(super) rate: f64,
-    pub(super) bytes: u32,
 }
 
 pub(super) struct Engine {
@@ -507,45 +337,110 @@ pub(super) enum Buffers {
 }
 
 pub(super) struct Stereo<T> {
-    input: [Vec<T>; 2],
-    output: [Vec<T>; 2],
+    scratch: [Box<[T]>; 2],
+    cached: [Box<[T]>; 2],
     last_render: Option<RenderKey>,
     silent: bool,
 }
 
 impl<T: Default + Copy> Stereo<T> {
     fn new(frames: u32) -> Self {
-        let zero = |_| vec![T::default(); frames as usize];
+        let zero = |_| vec![T::default(); frames as usize].into_boxed_slice();
         Self {
-            input: std::array::from_fn(zero),
-            output: std::array::from_fn(zero),
+            scratch: std::array::from_fn(zero),
+            cached: std::array::from_fn(zero),
             last_render: None,
             silent: false,
         }
     }
+
+    /// Non-silent planes must contain initialized samples for their declared size.
+    #[expect(unsafe_code, reason = "Read the validated AU input planes")]
+    unsafe fn capture(
+        &mut self,
+        input: &[AudioBuffer; 2],
+        frames: usize,
+        silent: bool,
+        key: Option<RenderKey>,
+    ) -> Status {
+        if frames == 0 {
+            return Ok(());
+        }
+        if silent {
+            for plane in &mut self.cached {
+                plane[..frames].fill(T::default());
+            }
+        } else {
+            // Validate both channels first. A rejected pull must preserve the
+            // entire cached block, including its key and silence flag.
+            let bytes = frames * size_of::<T>();
+            if input.iter().any(|src| {
+                let ptr = src.mData.cast::<T>();
+                src.mNumberChannels != 1
+                    || (src.mDataByteSize as usize) < bytes
+                    || ptr.is_null()
+                    || !ptr.is_aligned()
+            }) {
+                return Err(au::kAudioUnitErr_FormatNotSupported);
+            }
+            for (src, dest) in input.iter().zip(&mut self.cached) {
+                // SAFETY: Both planes passed the checks. The cache is private
+                // and cannot overlap a host or scratch buffer.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(src.mData.cast::<T>(), dest.as_mut_ptr(), frames);
+                }
+            }
+        }
+        self.last_render = key;
+        self.silent = silent;
+        Ok(())
+    }
+
+    /// Each destination is either writable for the block or requests a loan.
+    #[expect(unsafe_code, reason = "Copy into validated AU output planes")]
+    unsafe fn deliver(&mut self, output: &mut [AudioBuffer; 2], frames: usize) {
+        let bytes = (frames * size_of::<T>()) as u32;
+        // A host may reuse the previous right loan as its left destination
+        // (or vice versa). Reserve the other plane for any null destination.
+        let mut loans = self
+            .scratch
+            .each_mut()
+            .map(|plane| plane.as_mut_ptr().cast());
+        if output[0].mData == loans[1] || output[1].mData == loans[0] {
+            loans.swap(0, 1);
+        }
+        for (ch, out) in output.iter_mut().enumerate() {
+            if out.mData.is_null() || out.mData == loans[ch] {
+                out.mData = loans[ch];
+            }
+            // SAFETY: Each validated destination or loan holds the block.
+            // The private cache never aliases either one, even on a repeat
+            // render. Use bytes for possibly unaligned host memory.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    self.cached[ch].as_ptr().cast::<u8>(),
+                    out.mData.cast(),
+                    bytes as usize,
+                );
+            }
+            out.mDataByteSize = bytes;
+        }
+    }
 }
 
+#[forbid(unsafe_code)]
 impl Engine {
     pub(super) fn prepare(&mut self, setup: &Setup) -> Status {
         let [input, output] = setup.formats;
         if input != output {
             return Err(au::kAudioUnitErr_FormatNotSupported);
         }
-        let double = input.bytes == 8;
         self.meter
-            .prepare(
-                input.rate,
-                if double {
-                    Precision::Double
-                } else {
-                    Precision::Single
-                },
-            )
+            .prepare(input.rate, input.precision)
             .map_err(|_| au::kAudioUnitErr_FormatNotSupported)?;
-        self.buffers = Some(if double {
-            Buffers::Double(Stereo::new(setup.max_frames))
-        } else {
-            Buffers::Single(Stereo::new(setup.max_frames))
+        self.buffers = Some(match input.precision {
+            Precision::Single => Buffers::Single(Stereo::new(setup.max_frames)),
+            Precision::Double => Buffers::Double(Stereo::new(setup.max_frames)),
         });
         Ok(())
     }
@@ -560,55 +455,9 @@ impl Engine {
     }
 }
 
-impl Setup {
-    fn transport(&self) -> Transport {
-        let host = self.host;
-        let mut playing = 0;
-        let mut position = 0.;
-        let mut recording = 0;
-        let mut changed = 0;
-        let mut cycling = 0;
-        let mut start = 0.;
-        let mut end = 0.;
-        // SAFETY: Hosts keep registered callbacks and their context alive through
-        // rendering. Each out parameter is a separate initialized local variable.
-        let status = unsafe {
-            if let Some(callback) = host.transportStateProc2 {
-                callback(
-                    host.hostUserData,
-                    &mut playing,
-                    &mut recording,
-                    &mut changed,
-                    &mut position,
-                    &mut cycling,
-                    &mut start,
-                    &mut end,
-                )
-            } else if let Some(callback) = host.transportStateProc {
-                callback(
-                    host.hostUserData,
-                    &mut playing,
-                    &mut changed,
-                    &mut position,
-                    &mut cycling,
-                    &mut start,
-                    &mut end,
-                )
-            } else {
-                return Transport::Free;
-            }
-        };
-        if status != 0 {
-            Transport::Free
-        } else if playing != 0 {
-            Transport::Playing
-        } else if position > 0. {
-            Transport::Stopped
-        } else {
-            Transport::Free
-        }
-    }
-}
-
 #[cfg(test)]
+#[expect(
+    unsafe_code,
+    reason = "Call the AU render ABI with local lists and callbacks"
+)]
 mod tests;

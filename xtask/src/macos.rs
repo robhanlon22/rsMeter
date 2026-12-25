@@ -112,7 +112,7 @@ fn metadata(name: &str, id: &str, kind: &str, extra: &str) -> String {
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundlePackageType</key><string>{kind}</string>
     <key>CFBundleShortVersionString</key><string>{version}</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>{extra}
 </dict>
 </plist>
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn bundle_and_audio_component_versions_match_the_release() {
         // Advance the Mac build number for every release, including patches.
-        let (release, build) = ("0.2.0", "2");
+        let (release, build) = ("0.3.0", "3");
         assert_eq!(release, env!("CARGO_PKG_VERSION"));
         assert!(include_str!("../../INSTALL.txt").starts_with(&format!("{NAME} {release}\n")));
         let [hi, lo, minor, patch] = AU_VERSION.to_be_bytes();

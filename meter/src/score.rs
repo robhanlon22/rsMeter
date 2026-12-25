@@ -1,140 +1,18 @@
 //! AirwindowsUI's three dot clouds, beam geometry, and running balance score.
 //! Advance exactly once for each measurement. Repainting is read-only.
 
-use crate::{Frame, Reading};
+mod column;
+mod ribbon;
+
+use crate::Frame;
+pub use column::{Beam, Column, Dots};
+use ribbon::Ribbon;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 // Meter mixes single and double precision throughout the score calculation.
 const PHI: f64 = 1.618033988749894;
 const GOLD: f32 = PHI as f32;
 const BINS: usize = 14;
-// The original scores a paint at its 1,280-column default. Keep this independent
-// of the GPUI viewport so a resize never changes a measurement.
-const SWEEP: usize = 1280;
-const ROWS: usize = 20;
-
-/// One of the black trend lines, in units of the original 600-unit plot.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Beam {
-    /// Y position or distance from the bottom of the lane.
-    pub position: f32,
-    /// Short-term deviation, also used for the moving bar's half-width.
-    pub width: f32,
-}
-
-/// Color and geometry for one side of the stereo pair.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Dots {
-    /// Height of the peak in the center lane.
-    pub peak: f32,
-    /// Weight of the peak marker.
-    pub peak_size: f32,
-    /// Height of the slew in the lower lane.
-    pub slew: f32,
-    /// Weight of the slew marker.
-    pub slew_size: f32,
-    /// Zero-crossing position, measured downward from the top.
-    pub bass: f32,
-    /// Weight of the zero-crossing marker.
-    pub bass_size: f32,
-    /// RGB intensity of all three markers.
-    pub color: [f32; 3],
-    /// Height of the clipping streak for this channel.
-    pub clip: f32,
-}
-
-impl Dots {
-    fn new(input: Reading) -> Self {
-        let peak = input.peak * 200.0;
-        let slew = input.slew.sqrt() * 300.0;
-        let zero = (input.zero.sqrt() * 6.0 - 6.0).clamp(0., 192.);
-        let bass = (zero.sqrt() * 16.18034 - 20.0).min(199.);
-        let difference = peak * 0.94543344 - slew;
-        let peak_size = (input.peak * 64.0) / (difference.abs() + 6.18034);
-        // Silence or an underflowed dot must not pass an infinite phase to sin.
-        let (peak_size, slew_size) = if peak_size > 0.1618 / f32::MAX {
-            (
-                peak_size,
-                (0.1618 / peak_size).sin() * 6.18 + slew.sqrt() * 0.1618,
-            )
-        } else {
-            (0., 0.)
-        };
-        let bass_size = (zero * 0.1 * input.peak).sqrt();
-        let color = if peak_size > 1.0 {
-            [
-                (-difference).max(0.) * 0.029,
-                difference.max(0.) * 0.012,
-                1.,
-            ]
-        } else if slew > peak {
-            [((64. + slew) / 128.).min(1.), 0., 0.]
-        } else {
-            [0., ((160. - peak) / 160.).max(0.), 0.]
-        };
-        Self {
-            peak,
-            peak_size,
-            slew,
-            slew_size,
-            bass,
-            bass_size,
-            color,
-            clip: 0.,
-        }
-    }
-}
-
-/// One immutable column of the sweep.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Column {
-    /// Left and right signal markers.
-    pub dots: [Dots; 2],
-    /// Zero-crossing reference.
-    pub zero: Beam,
-    /// Rectified level reference.
-    pub level: Beam,
-    /// Rate of change reference.
-    pub slew: Beam,
-    /// Slowly changing balance color, before RGB clipping.
-    pub tone: [f32; 3],
-    /// Vertical position of the dark dot in the color strip.
-    pub mark: f32,
-    /// Intensity of the color strip marker.
-    pub opacity: f32,
-}
-
-impl Column {
-    fn new(frame: Frame) -> Self {
-        let [l, r] = frame;
-        let dots = frame.map(Dots::new);
-        let crossing = ((l.beam_zero.max(r.beam_zero) * 0.5).sqrt() * 6. - 6.).max(0.);
-        let zero = (crossing.sqrt() * 20.3 - 20.).max(0.618034);
-        let level = l.beam_level.max(r.beam_level);
-        let slew = l.departure_slew.max(r.departure_slew);
-        let peak = l.peak.max(r.peak);
-        Self {
-            dots,
-            zero: Beam {
-                position: zero,
-                width: (l.departure_zero.max(r.departure_zero) * (1.618 / zero.sqrt()))
-                    .min(dots[0].peak.max(dots[1].peak) * 0.05),
-            },
-            level: Beam {
-                position: level.sqrt() * 205.,
-                width: (l.departure_level.max(r.departure_level) * 16.18034)
-                    .abs()
-                    .sqrt()
-                    / (level.abs() + 0.075),
-            },
-            slew: Beam {
-                position: l.beam_slew.max(r.beam_slew).sqrt() * 825.,
-                width: (0.001 / (slew * slew).max(0.0001)) * (peak * peak * 4.).min(1.),
-            },
-            ..Self::default()
-        }
-    }
-}
 
 /// Most recent bar and score values, independent of window size.
 #[derive(Clone, Copy, Debug, Default)]
@@ -193,68 +71,6 @@ impl Bins {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct RibbonDot {
-    row: u8,
-    weight: f32,
-}
-
-impl RibbonDot {
-    fn add(self, bins: &mut [f32; ROWS]) {
-        // Rows 0 and 20 do not participate in Meter's divisor.
-        if let Some(bin) = bins.get_mut(usize::from(self.row)) {
-            *bin += self.weight;
-        }
-    }
-}
-
-/// Reproduce the reference paint's accumulation order once per audio window.
-/// Replacing the individual f32 additions with a sum per row changes the score.
-#[derive(Debug, Clone)]
-struct Ribbon {
-    dots: [RibbonDot; SWEEP],
-    bins: [f32; ROWS],
-    cursor: usize,
-}
-
-impl Default for Ribbon {
-    fn default() -> Self {
-        Self {
-            dots: [RibbonDot::default(); SWEEP],
-            bins: [1.; ROWS],
-            cursor: 0,
-        }
-    }
-}
-
-impl Ribbon {
-    fn advance(&mut self, column: &Column) -> f64 {
-        // Count the old dot under the cursor before replacing it. The rest
-        // of the sweep contributes only after the score for this window.
-        let (left, right) = self.dots.split_at_mut(self.cursor + 1);
-        for dot in left.iter() {
-            dot.add(&mut self.bins);
-        }
-        let dot = RibbonDot {
-            row: column.mark as u8,
-            weight: column.opacity,
-        };
-        left[self.cursor] = dot;
-        dot.add(&mut self.bins);
-        let mut total = 0.;
-        let mut highest = 1_f32;
-        for &weight in &self.bins[1..] {
-            total += weight;
-            highest = highest.max(weight);
-        }
-        for dot in right {
-            dot.add(&mut self.bins);
-        }
-        self.cursor = (self.cursor + 1) % SWEEP;
-        f64::from(total / highest)
-    }
-}
-
 /// Display-side state. No allocation or drawing is needed to compute a score.
 #[derive(Debug, Clone)]
 pub struct Scorer {
@@ -268,7 +84,6 @@ pub struct Scorer {
     total: f64,
     duration: f64,
     upward: f64,
-    upward_duration: f64,
     animation: f32,
     balance: Balance,
 }
@@ -286,7 +101,6 @@ impl Default for Scorer {
             total: 0.,
             duration: 32.,
             upward: 0.,
-            upward_duration: 32.,
             animation: 32.,
             balance: Balance::default(),
         }
@@ -311,7 +125,7 @@ impl Scorer {
         let bass_score = self.bass.decay_and_score(PI);
         // Meter increments dataPosition before painting. At wrap the zero
         // position has no preceding column, so the bars and score hold once.
-        if self.ribbon.cursor == SWEEP - 1 {
+        if self.ribbon.wraps() {
             self.ribbon.advance(&column);
             self.balance.animation = self.animate(self.balance.rising);
             return column;
@@ -395,19 +209,20 @@ impl Scorer {
     ) {
         let spread = self.ribbon.advance(column);
         let duration = self.volume * 0.5 + 0.5;
+        let previous_duration = self.duration;
         self.duration += duration;
         self.total = (self.total + amount).min(self.duration);
         let progress = self.total / self.duration;
-        let factor = |fraction: f64| (progress.powf(PHI) * fraction.powf(PHI)).powf(PHI);
+        let progress_weight = progress.powf(PHI);
+        let factor = |fraction: f64| (progress_weight * fraction.powf(PHI)).powf(PHI);
         // Meter displays the score before updating the rising-frame fraction.
-        let strength = factor(self.upward / self.upward_duration);
+        let strength = factor(self.upward / previous_duration);
         let score = if strength > 0. {
             let value = (6.18033988749894 / strength) / spread;
             value.is_finite().then_some(value)
         } else {
             None
         };
-        self.upward_duration += duration;
         let rising = progress >= self.balance.progress;
         if rising {
             self.upward += 1.;
@@ -422,7 +237,7 @@ impl Scorer {
             rising,
             score,
             animation: self.animate(rising),
-            factor: factor(self.upward / self.upward_duration) as f32,
+            factor: factor(self.upward / self.duration) as f32,
         };
     }
 
@@ -440,38 +255,7 @@ impl Scorer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ribbon_counts_old_and_new_dots_before_the_tail() {
-        let mut ribbon = Ribbon::default();
-        ribbon.dots[0] = RibbonDot { row: 1, weight: 1. };
-        ribbon.dots[1] = RibbonDot { row: 2, weight: 6. };
-        let column = Column {
-            mark: 1.75,
-            opacity: 2.,
-            ..Column::default()
-        };
-        // Nineteen rows start at one. The old dot and its replacement
-        // both land in row 1. Row 2 still has its initial weight here.
-        assert_eq!(ribbon.advance(&column), 22. / 4.);
-        assert_eq!(ribbon.bins[2], 7.);
-        // Replay the replacement and count the old dot under the next
-        // cursor before adding another dot to row 1.
-        assert_eq!(ribbon.advance(&column), f64::from(38_f32 / 13.));
-    }
-
-    #[test]
-    fn ribbon_ignores_both_outside_rows() {
-        let mut ribbon = Ribbon::default();
-        for mark in [-1., 0.99, 20., 21.] {
-            let column = Column {
-                mark,
-                opacity: 10.,
-                ..Column::default()
-            };
-            assert_eq!(ribbon.advance(&column), 19.);
-        }
-    }
+    use crate::Reading;
 
     #[test]
     fn a_step_to_silence_saturates_only_the_corresponding_slew_bin() {
@@ -495,12 +279,11 @@ mod tests {
     fn scoring_is_allocation_free_through_wrap() {
         let mut scorer = Scorer::default();
         let counts = allocation_counter::measure(|| {
-            for _ in 0..=SWEEP {
+            for _ in 0..=ribbon::SWEEP {
                 scorer.advance(Frame::default());
             }
         });
         assert_eq!(counts.count_total, 0);
-        assert_eq!(scorer.ribbon.cursor, 1);
         assert!(scorer.balance().displayed_score().is_none());
     }
 }

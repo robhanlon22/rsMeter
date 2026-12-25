@@ -1,7 +1,9 @@
 //! Stereo pass-through. All host pointers are scoped to a single process call.
+mod planes;
+
 use crate::component::{Component, bus};
+use planes::transfer;
 use rs_meter::{Meter, Precision, Transport};
-use std::ptr;
 use vst3::Steinberg::{
     TBool,
     Vst::{
@@ -26,6 +28,7 @@ pub(super) struct Engine {
     precision: Precision,
 }
 
+#[forbid(unsafe_code)]
 impl Engine {
     pub(super) fn new(meter: Meter) -> Self {
         Self {
@@ -49,12 +52,17 @@ fn precision(code: i32) -> Option<Precision> {
     }
 }
 
+#[expect(unsafe_code, reason = "VST3 requires an unsafe transport query")]
 impl IProcessContextRequirementsTrait for Component {
     unsafe fn getProcessContextRequirements(&self) -> u32 {
         kNeedTransportState as uint32
     }
 }
 
+#[expect(
+    unsafe_code,
+    reason = "VST3 process callbacks borrow buses and channel pointers"
+)]
 impl IAudioProcessorTrait for Component {
     unsafe fn setBusArrangements(
         &self,
@@ -159,19 +167,23 @@ impl IAudioProcessorTrait for Component {
             Some(context) if context.projectTimeSamples > 0 => Transport::Stopped,
             _ => Transport::Free,
         };
-        // SAFETY: The host supplies arrays of stereo buses in the validated format.
-        // Inactive buses are never read. Neither the bus nor its pointers escape.
-        unsafe {
-            let input = engine.input.then(|| data.inputs.read());
-            let output = engine.output.then(|| data.outputs.read());
-            if input.is_some_and(|b| b.numChannels != 2)
-                || output.is_some_and(|b| b.numChannels != 2)
-            {
-                return kInvalidArgument;
-            }
-            let frames = data.numSamples as usize;
-            let silence = input.map_or(3, |b| b.silenceFlags & 3);
-            let result = match engine.precision {
+        // SAFETY: The preceding checks prove that each active bus has a
+        // non-null descriptor. Read copies so a shared descriptor is legal.
+        let (input, output) = unsafe {
+            (
+                engine.input.then(|| data.inputs.read()),
+                engine.output.then(|| data.outputs.read()),
+            )
+        };
+        if input.is_some_and(|b| b.numChannels != 2) || output.is_some_and(|b| b.numChannels != 2) {
+            return kInvalidArgument;
+        }
+        let frames = data.numSamples as usize;
+        let silence = input.map_or(3, |b| b.silenceFlags & 3);
+        // SAFETY: The negotiated sample size selects the active union fields.
+        // VST3 lends each stereo bus for this block only.
+        let result = unsafe {
+            match engine.precision {
                 Precision::Single => transfer(
                     &mut engine.meter,
                     transport,
@@ -186,83 +198,21 @@ impl IAudioProcessorTrait for Component {
                     input.map(|b| b.__field0.channelBuffers64),
                     output.map(|b| b.__field0.channelBuffers64),
                 ),
-            };
-            if result == kResultOk && output.is_some() {
-                (*data.outputs).silenceFlags = silence;
             }
-            result
+        };
+        if result == kResultOk && output.is_some() {
+            // SAFETY: The active output descriptor remains writable until return.
+            unsafe { (*data.outputs).silenceFlags = silence };
         }
+        result
     }
-}
-
-/// Caller has checked channel counts and process precision. Each active bus
-/// supplies two pointers valid for `frames` samples, possibly exactly in place.
-unsafe fn transfer<T: Copy + Default + Into<f64>>(
-    meter: &mut Meter,
-    transport: Transport,
-    frames: usize,
-    input: Option<*mut *mut T>,
-    output: Option<*mut *mut T>,
-) -> tresult {
-    if input.is_some_and(|p| p.is_null()) || output.is_some_and(|p| p.is_null()) {
-        return kInvalidArgument;
-    }
-    // SAFETY: A checked stereo bus points to two initialized channel pointers.
-    let channels = |bus: *mut *mut T| unsafe { [bus.read(), bus.add(1).read()] };
-    let src = input.map(channels);
-    let dst = output.map(channels);
-    if src
-        .iter()
-        .chain(&dst)
-        .flatten()
-        .any(|p| p.is_null() || !p.is_aligned())
-    {
-        return kInvalidArgument;
-    }
-    if let Some([left, right]) = src {
-        // SAFETY: The host guarantees both input channels contain frames samples.
-        // The iterator finishes before any output is written, including in-place.
-        meter.process(
-            transport,
-            (0..frames).map(|i| unsafe { [left.add(i).read(), right.add(i).read()] }),
-        );
-    } else {
-        meter.process(transport, std::iter::repeat_n([T::default(); 2], frames));
-    }
-    if let Some(dest) = dst {
-        if let Some([left, right]) = src
-            && dest[0] == right
-            && dest[0] != left
-        {
-            // Left output reuses right input. Read the stereo pair before
-            // writing either channel, including when both planes are swapped.
-            for i in 0..frames {
-                // SAFETY: All four planes span the block. Cross-channel reuse
-                // aliases whole planes, so writes cannot affect later frames.
-                unsafe {
-                    let pair = [left.add(i).read(), right.add(i).read()];
-                    dest[0].add(i).write(pair[0]);
-                    dest[1].add(i).write(pair[1]);
-                }
-            }
-            return kResultOk;
-        }
-        for (ch, out) in dest.into_iter().enumerate() {
-            // SAFETY: The destination is writable for frames samples. Copy allows
-            // overlap. All-bits-zero is silence for the two supported float types.
-            unsafe {
-                match src {
-                    Some(input) if input[ch] != out => ptr::copy(input[ch], out, frames),
-                    Some(_) => {}
-                    None => ptr::write_bytes(out, 0, frames),
-                }
-            }
-        }
-    }
-    kResultOk
 }
 
 #[cfg(test)]
+#[expect(
+    unsafe_code,
+    reason = "Drive the VST3 callbacks with host-owned storage"
+)]
 mod tests {
     use super::*;
     use vst3::Steinberg::Vst::{

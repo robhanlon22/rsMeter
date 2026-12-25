@@ -12,3 +12,7 @@ workspace = true
 
 [dev-dependencies]
 allocation-counter.workspace = true
+
+[[bench]]
+name = "meter"
+harness = false

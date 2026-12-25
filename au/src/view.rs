@@ -36,6 +36,10 @@ pub(super) fn unregister(unit: AudioUnit) -> Status {
     Ok(())
 }
 
+#[expect(
+    unsafe_code,
+    reason = "Locate the image containing the AU factory via dladdr"
+)]
 pub(super) fn info() -> Result<AudioUnitCocoaViewInfo, i32> {
     // A runtime-registered class need not have an NSBundle. Resolve the Mach-O
     // image containing our own factory, independent of the host's application.
@@ -110,6 +114,7 @@ define_class!(
 
     impl RSMeterHostView {
         // SAFETY: AppKit invokes this NSView override on the main thread.
+        #[expect(unsafe_code, reason = "Attach to the native view after AppKit moves it")]
         #[unsafe(method(viewDidMoveToWindow))]
         fn did_move(&self) {
             // SAFETY: The selector and argument list match NSView.
@@ -130,6 +135,7 @@ define_class!(
         }
 
         // SAFETY: This matches the AppKit setFrameSize: signature.
+        #[expect(unsafe_code, reason = "Forward frame changes to NSView")]
         #[unsafe(method(setFrameSize:))]
         fn resize(&self, size: NSSize) {
             // SAFETY: Invoke the NSView superclass before resizing its child.
@@ -149,6 +155,10 @@ define_class!(
     }
 );
 
+#[expect(
+    unsafe_code,
+    reason = "Initialize the AppKit view through its superclass"
+)]
 fn create_view(unit: AudioUnit) -> Option<Retained<NSView>> {
     let main = MainThreadMarker::new()?;
     let session = SESSIONS.lock().ok()?.get(&unit.addr())?.clone();

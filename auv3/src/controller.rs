@@ -39,6 +39,7 @@ define_class!(
 
     // SAFETY: At most one audio unit per controller as required by Core Audio.
     unsafe impl AUAudioUnitFactory for Controller {
+        #[expect(unsafe_code, reason = "Implement the AudioToolbox unit factory")]
         #[unsafe(method_id(createAudioUnitWithComponentDescription:error:))]
         fn create(
             &self,
@@ -65,6 +66,7 @@ define_class!(
     }
 
     impl Controller {
+        #[expect(unsafe_code, reason = "Call the AppKit superclass initializer")]
         #[unsafe(method_id(initWithNibName:bundle:))]
         fn initialize(
             this: Allocated<Self>,
@@ -103,6 +105,7 @@ define_class!(
             self.setPreferredContentSize(size);
         }
 
+        #[expect(unsafe_code, reason = "Borrow the visible AppKit parent")]
         #[unsafe(method(viewDidAppear))]
         fn appear(&self) {
             // SAFETY: Forward the AppKit appearance notification to AUViewController.
@@ -121,6 +124,7 @@ define_class!(
             }
         }
 
+        #[expect(unsafe_code, reason = "Forward native layout changes")]
         #[unsafe(method(viewDidLayout))]
         fn layout(&self) {
             // SAFETY: Forward the AppKit layout notification to AUViewController.
@@ -139,6 +143,7 @@ define_class!(
             }
         }
 
+        #[expect(unsafe_code, reason = "Forward native visibility changes")]
         #[unsafe(method(viewWillDisappear))]
         fn disappear(&self) {
             drop(self.ivars().editor.take());

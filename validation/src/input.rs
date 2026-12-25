@@ -1,4 +1,5 @@
 //! Fixed asymmetric numeric test input for each native format.
+#![forbid(unsafe_code)]
 pub(crate) const N: usize = 2051;
 pub(crate) const RATES: &[f64] = &[44100., 48000., 88200., 96000., 132300., 176400., 192000.];
 
