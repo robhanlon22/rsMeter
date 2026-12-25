@@ -7,23 +7,21 @@ Discard actual drawing calls. Model one idle tick and paint per complete window.
 
 import argparse
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REV = "e006fcdf31dd1e871102eca171b399094a48d301"
 
 
 def read(name):
-    return subprocess.check_output(
-        ["git", "show", f"{REV}:source/{name}"], cwd=ROOT, text=True
-    )
+    return subprocess.check_output(["git", "show", f"{REV}:source/{name}"], cwd=ROOT, text=True)
 
 
 def between(text, start, end):
     pos = text.index(start)
-    return text[pos:text.index(end, pos)]
+    return text[pos : text.index(end, pos)]
 
 
 def loop(kind):
@@ -48,7 +46,8 @@ def oracle():
     ui = read("AirwindowsUI.h")
     paint = read("AirwindowsUI.cpp")
     idle = read("PluginEditor.cpp")
-    return r"""
+    return (
+        r"""
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -80,30 +79,40 @@ struct Graphics {
 struct PluginProcessor {
     double rate;
     double getSampleRate() const { return rate; }
-""" + between(header, "enum Parameters", "template <typename") + between(
-        header, "double peakLeft", "private:"
-    ) + r"""
+"""
+        + between(header, "enum Parameters", "template <typename")
+        + between(header, "double peakLeft", "private:")
+        + r"""
     struct Queue {
         vector<AudioToUIMessage> messages;
         void push(AudioToUIMessage msg) { messages.push_back(msg); }
     } audioToUI;
-""" + loop("float") + loop("double") + r"""
+"""
+        + loop("float")
+        + loop("double")
+        + r"""
 };
 struct Display {
     void repaint() {}
-""" + between(ui, "static constexpr int dataPoints", "\n};") + r"""
+"""
+        + between(ui, "static constexpr int dataPoints", "\n};")
+        + r"""
     void tick(const vector<PluginProcessor::AudioToUIMessage>& messages) {
         auto& meter = *this;
         bool repaintTS = false;
         for (auto msg : messages) {
-""" + between(idle, "switch (msg.what)", "default:") + r"""
+"""
+        + between(idle, "switch (msg.what)", "default:")
+        + r"""
             default: break;
             }
         }
         // The source leaves spare bin 14 uninitialized. It is never read for scoring.
         Graphics g;
         float vS = 1;
-""" + between(paint, "for (unsigned long count = 0", "float scaleFont") + r"""
+"""
+        + between(paint, "for (unsigned long count = 0", "float scaleFont")
+        + r"""
     }
 };
 template<class T>
@@ -154,18 +163,32 @@ int main() {
     }
 }
 """
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="compare without rewriting the fixture")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="compare without rewriting the fixture")
+    mode.add_argument("--output", type=Path, help="write fresh measurements outside the fixture")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="rsmeter-") as scratch:
         binary = Path(scratch) / "reference"
         subprocess.run(
-            [os.environ.get("CXX", "c++"), "-std=c++20", "-O2", "-ffp-contract=off",
-             "-x", "c++", "-", "-o", binary],
-            text=True, input=oracle(), check=True,
+            [
+                os.environ.get("CXX", "c++"),
+                "-std=c++20",
+                "-O2",
+                "-ffp-contract=off",
+                "-x",
+                "c++",
+                "-",
+                "-o",
+                binary,
+            ],
+            text=True,
+            input=oracle(),
+            check=True,
         )
         result = subprocess.check_output([binary])
     fixture = ROOT / "validation/reference.csv"
@@ -174,4 +197,6 @@ if __name__ == "__main__":
             raise SystemExit("The regenerated reference differs from validation/reference.csv")
         print(f"Matched {len(result.splitlines()) - 1} windows from {REV}")
     else:
-        fixture.write_bytes(result)
+        output = args.output or fixture
+        output.write_bytes(result)
+        print(f"Wrote {len(result.splitlines()) - 1} windows from {REV} to {output}")

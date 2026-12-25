@@ -1,0 +1,110 @@
+---
+import Manual from '../layouts/Manual.astro';
+import Copy from '../components/Copy.astro';
+import { repo, source, url } from '../lib/manual';
+---
+
+<Manual
+  title="Get started"
+  section="Get started"
+  description="Download or build rsMeter for macOS, Windows and Linux. Analyze WAV files and real-time inputs, or install the plug-in in your DAW."
+>
+  <article class="guide">
+    <h1>Get started</h1>
+    <p class="lead">
+      Use rsMeter on its own to inspect a file or input. To watch a mix as it plays, install the
+      plug-in in your audio host.
+    </p>
+    <h2 id="download">Download a build</h2>
+    <p>
+      Sign in to GitHub and open a successful{' '}
+      <a href={repo + '/actions/workflows/rust.yml?query=branch%3Amain+event%3Apush'}>
+        Rust build on main
+      </a>
+      . Under <strong>Artifacts</strong>, download the ZIP for your operating system and processor.
+      Extract the entire archive. The downloads expire after seven days. You can also{' '}
+      <a href="#build">build from source</a>.
+    </p>
+    <p>Mac builds require macOS 14 or later. They use ad-hoc signatures without notarization.</p>
+    <h2 id="standalone">Open a WAV or monitor input</h2>
+    <p>
+      Open <code>rsMeter.app</code> on macOS, <code>rsMeter.exe</code> on Windows or{' '}
+      <code>rsMeter</code> on Linux. The app has no audio output.
+    </p>
+    <ul>
+      <li>
+        Drop a WAV on the window or choose <strong>Open WAV</strong>. The file advances silently at
+        its own sample rate.
+      </li>
+      <li>
+        Choose <strong>Start input</strong> to monitor the default input. Grant microphone access if
+        prompted. <strong>Stop</strong> releases the input.
+      </li>
+    </ul>
+    <p>
+      Both sources use the first two channels. Mono feeds both sides. Press <kbd>H</kbd> to hold or
+      resume and <kbd>R</kbd> to reset. Open another WAV with <kbd>⌘O</kbd> on macOS or{' '}
+      <kbd>Ctrl+O</kbd> on Windows and Linux.
+    </p>
+    <h2 id="install">Install for your account</h2>
+    <p>
+      Quit your host. Copy the whole <code>rsMeter.clap</code> or <code>rsMeter.vst3</code> file or
+      bundle to the matching folder. Create the folder if needed.
+    </p>
+    <h3>macOS</h3>
+    <ul>
+      <li>
+        CLAP <code>~/Library/Audio/Plug-Ins/CLAP/</code>
+      </li>
+      <li>
+        VST3 <code>~/Library/Audio/Plug-Ins/VST3/</code>
+      </li>
+      <li>
+        AUv2 <code>~/Library/Audio/Plug-Ins/Components/</code>
+      </li>
+    </ul>
+    <p>
+      For AUv2, copy <code>rsMeter.component</code>. For the experimental AUv3, move{' '}
+      <code>rsMeter.app</code> to Applications and launch it once. Leave the extension inside the
+      app.
+    </p>
+    <h3>Windows</h3>
+    <ul>
+      <li>
+        CLAP <code>%LOCALAPPDATA%\Programs\Common\CLAP\</code>
+      </li>
+      <li>
+        VST3 <code>%LOCALAPPDATA%\Programs\Common\VST3\</code>
+      </li>
+    </ul>
+    <h3>Linux</h3>
+    <ul>
+      <li>
+        CLAP <code>~/.clap/</code>
+      </li>
+      <li>
+        VST3 <code>~/.vst3/</code>
+      </li>
+    </ul>
+    <h2 id="check">Check the plug-in</h2>
+    <p>
+      Reopen your host and rescan if needed. Look for <strong>rsMeter</strong> under{' '}
+      <strong>rsAirwindows</strong>. Insert it on a stereo track, start playback and{' '}
+      <a href={url('#sweep')}>read the sweep</a>. Click the plot. The traces should pause while the
+      audio continues. Double-click to reset.
+    </p>
+    <h2 id="build">Build from source</h2>
+    <p>
+      Install Git, <a href="https://rustup.rs/">rustup</a> and your platform’s build tools. Use
+      Xcode Command Line Tools on macOS or Visual Studio Build Tools with{' '}
+      <strong>Desktop development with C++</strong> on Windows. For Ubuntu see the{' '}
+      <a href={source('.github/workflows/rust.yml')}>Linux build dependencies</a>.
+    </p>
+    <Copy command={`git clone ${repo}.git\ncd rsMeter\ncargo xtask package`} />
+    <p>
+      Look in <code>dist/</code> for the app and plug-ins. For just one format, append{' '}
+      <code>app</code>, <code>clap</code>, <code>vst3</code> or, on macOS, <code>au</code>. Follow
+      the <a href="#install">installation steps</a> above.
+    </p>
+  </article>
+</Manual>

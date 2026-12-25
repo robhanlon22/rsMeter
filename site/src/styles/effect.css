@@ -1,0 +1,201 @@
+.effect {
+  overflow-wrap: anywhere;
+}
+.crumbs,
+.save-links,
+.effect-title,
+.resource,
+.specs dl div {
+  display: flex;
+  align-items: center;
+}
+.crumbs {
+  gap: 8px;
+  color: var(--quiet);
+  font-size: 0.91rem;
+  margin: 38px 0 23px;
+}
+.crumbs a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.crumbs a:hover,
+.resource:hover {
+  text-decoration: underline;
+  color: var(--primary);
+}
+.effect-title {
+  gap: 22px;
+  justify-content: space-between;
+  padding-bottom: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.effect-title h1 span {
+  color: var(--primary);
+}
+.effect-title p {
+  font-size: clamp(1.06rem, 1.5vw, 1.24rem);
+  line-height: 1.5;
+  color: var(--muted);
+  letter-spacing: -0.02em;
+  margin-top: 12px;
+  max-width: 63ch;
+}
+.save-links {
+  flex-shrink: 0;
+  gap: 18px;
+  font-size: 0.89rem;
+}
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 29%);
+  gap: clamp(48px, 8vw, 126px);
+  margin: 38px 0 42px;
+}
+.reading {
+  line-height: 1.72;
+  letter-spacing: -0.006em;
+  max-width: 75ch;
+  font-size: 1.04rem;
+}
+.reading h2 {
+  margin-bottom: 17px;
+}
+.reading section + section,
+.routing + section {
+  margin-top: 35px;
+}
+.routing {
+  margin-top: 12px;
+}
+.changes ul {
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.changes li + li {
+  margin-top: 0.5em;
+}
+.params thead th:nth-child(1) {
+  width: 37%;
+}
+.params thead th:nth-child(2) {
+  width: 22%;
+}
+.params td span {
+  color: var(--quiet);
+  padding: 0 5px;
+}
+.specs {
+  font-size: 0.92rem;
+  min-width: 0;
+}
+.specs h2 {
+  font-size: 1.08rem;
+  margin-bottom: 14px;
+  letter-spacing: -0.024em;
+}
+.specs section + section {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.specs dl div {
+  justify-content: space-between;
+  padding-block: 4px;
+}
+.specs dl .identity {
+  display: block;
+}
+.identity code {
+  font-size: 0.82rem;
+}
+.specs dt,
+.specs th {
+  color: var(--muted);
+  font-weight: 450;
+}
+.specs table {
+  margin-top: 14px;
+  font-size: 0.9rem;
+}
+.specs th,
+.specs td {
+  padding: 4px 0;
+}
+.specs tr > :last-child {
+  text-align: right;
+}
+.specs .command {
+  margin-bottom: 12px;
+}
+.specs .command code {
+  font-size: 0.82rem;
+}
+.resource {
+  gap: 9px;
+  text-decoration: none;
+  padding: 6px 0;
+  font-weight: 500;
+}
+.resource svg:last-child {
+  margin-left: auto;
+}
+.return {
+  font-weight: 550;
+  font-size: 0.94rem;
+}
+@media (max-width: 900px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr) 255px;
+    gap: 32px;
+  }
+  .specs .command {
+    padding-left: 11px;
+    gap: 2px;
+  }
+  .params th,
+  .params td {
+    padding: 10px 7px;
+  }
+}
+@media (max-width: 760px) {
+  .effect-title {
+    align-items: start;
+    flex-direction: column;
+    gap: 18px;
+    padding-bottom: 24px;
+  }
+  .effect-title h1 {
+    font-size: clamp(1.85rem, 8.5vw, 3rem);
+  }
+  .crumbs {
+    margin: 24px 0 16px;
+  }
+  .detail {
+    display: flex;
+    flex-direction: column;
+    margin: 26px 0;
+  }
+  .reading {
+    font-size: 1rem;
+  }
+  .reading h2 {
+    font-size: 1.42rem;
+  }
+  .reading section + section {
+    margin-top: 30px;
+  }
+  .params thead {
+    font-size: 0.77rem;
+  }
+  .params td span {
+    padding: 0;
+  }
+  .effect table {
+    font-size: 0.89rem;
+  }
+  .specs {
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+}

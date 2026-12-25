@@ -17,6 +17,10 @@ stereo track or your mix bus. It passes the samples through unchanged and
 adds zero latency. You can also open a WAV or monitor an input in the
 standalone app.
 
+[Manual](https://robhanlon22.github.io/rsMeter/) ·
+[Get started](https://robhanlon22.github.io/rsMeter/start/) ·
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
 ![rsMeter showing zero-crossing, peak and slew measurements from a stereo test signal](docs/rsMeter.png)
 
 The analyzer, scoring and display are written in Rust. The plug-ins and
@@ -52,6 +56,11 @@ has no loudness units.
   the score and balance color. Click and double-click still work.
 
 ## Build
+
+For a prebuilt ZIP, sign in to GitHub, open a successful
+[Rust build on main](https://github.com/robhanlon22/rsMeter/actions/workflows/rust.yml?query=branch%3Amain+event%3Apush)
+and look under **Artifacts**. Builds expire after seven days. Extract the
+whole archive and follow [INSTALL.txt](INSTALL.txt).
 
 Use [rustup](https://rustup.rs/) and the native build tools for your platform.
 [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.101.0 for this
@@ -107,10 +116,11 @@ Reopen your DAW, rescan if necessary and look for **rsMeter** under
 
 ## Verify and contribute
 
-Run `cargo test --locked --workspace` for the Rust tests, then
-`cargo run --locked -p rs-meter-validation -- --gui` to exercise the
-packaged plug-ins in a small native host. See [Porting notes](PORTING.md)
-for the original measurements, differences, test coverage and limits.
+Run `cargo xtask check` and `cargo xtask test` for lint and reference
+comparisons. After packaging, use `cargo xtask verify --gui` to open the
+plug-ins in a small native host. The [contributor guide](CONTRIBUTING.md)
+lists prerequisites. See [porting notes](PORTING.md) for the original
+measurements, differences, test coverage and limits.
 
 Released under the [MIT license](LICENSE). See [credits](THIRD_PARTY.md)
 and [dependency notices](DEPENDENCIES.txt).

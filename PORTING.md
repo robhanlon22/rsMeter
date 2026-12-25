@@ -2,8 +2,8 @@
 
 The reference is Chris Johnson’s [Meter 0.6.5 at `e006fcd`](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301).
 That revision is also the parent of the rewrite in this repository. The
-application and plug-ins use Rust at build time and at run time. The only
-use of the original C++ is an optional comparison against that Git revision.
+application and plug-ins use Rust at build time and at run time. Only the
+reference comparison uses the original C++ from that Git revision.
 
 ## Where the behavior lives
 
@@ -111,8 +111,14 @@ To audit the fixture with Python 3, a C++20 compiler and the reference
 commit available in Git, run `python3 validation/reference.py --check`.
 The [script](validation/reference.py) extracts the original process loops,
 message handling, idle and paint calculations, stubs out drawing and runs
-one idle and paint per measured window. It compares the CSV byte for byte.
-Omit `--check` to regenerate. Ordinary builds and tests use the checked-in CSV.
+one idle and paint per measured window. The `--check` option compares the
+CSV byte for byte. Omit it to regenerate the fixture after a source update.
+
+On Linux and macOS, `cargo xtask test` writes a fresh comparison to
+`target/meter-upstream.csv` and runs the Rust assertions against both
+that file and the checked-in CSV. This allows for small platform differences
+in display rounding while requiring identical analyzer bits. The Windows
+task and a direct `cargo test` use the checked-in fixture alone.
 
 The [native host](validation/src/main.rs) loads this checkout’s release
 artifacts from `dist/`. Omit `--gui` for a headless audio and state check.

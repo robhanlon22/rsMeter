@@ -5,7 +5,10 @@ The analyzer and display algorithms in this port are based on that work.
 The original [MIT license](LICENSE) applies.
 
 The native plug-in window bridge, [airwindows-gpui](https://github.com/robhanlon22/rsAirwindows/tree/0a172dba60d4782b2882fd92ecc871a296619fbb/gpui),
-is from rsAirwindows and carries the same 2026 MIT notice. See
+is from rsAirwindows and carries the same 2026 MIT notice. The manual
+layout, styles, build workflows and contributor tools draw on
+[rsAirwindows 0.10.0](https://github.com/robhanlon22/rsAirwindows/tree/0a172dba60d4782b2882fd92ecc871a296619fbb).
+See
 [DEPENDENCIES.txt](DEPENDENCIES.txt) for the other Rust dependency notices.
 
 Parts of the Audio Unit host interface and VST3 validation code are adapted

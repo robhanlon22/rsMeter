@@ -1,4 +1,4 @@
-//! Build installable rsMeter artifacts without modifying plug-in search paths.
+//! Repository checks and packaging without modifying plug-in search paths.
 #[cfg(target_os = "macos")]
 mod macos;
 
@@ -58,19 +58,88 @@ fn run(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
+fn cargo() -> Command {
+    Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+}
+
+const USAGE: &str = "cargo xtask check [--format]
+cargo xtask test
+cargo xtask package [all|app|clap|vst3|au] [--debug]
+cargo xtask verify [--gui]";
+
 fn main() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .context("workspace root")?;
+    env::set_current_dir(root)?;
     let mut args = env::args().skip(1);
-    let usage = "Usage: cargo xtask package [all|app|clap|vst3|au] [--debug]";
-    ensure!(args.next().as_deref() == Some("package"), usage);
+    let task = args.next();
+    let args: Vec<_> = args.collect();
+    match task.as_deref() {
+        None | Some("--help" | "-h") => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        Some("check") if args.is_empty() || args == ["--format"] => {
+            let mut fmt = cargo();
+            fmt.args(["fmt", "--all"]);
+            if args.is_empty() {
+                fmt.arg("--check");
+            }
+            run(&mut fmt)?;
+            run(cargo().args([
+                "clippy",
+                "--locked",
+                "--workspace",
+                "--all-targets",
+                "--all-features",
+                "--",
+                "-D",
+                "warnings",
+            ]))
+        }
+        Some("test") if args.is_empty() => test(root),
+        Some("package") => package(root, args),
+        Some("verify") if args.is_empty() || args == ["--gui"] => run(cargo()
+            .args(["run", "--locked", "-p", "rs-meter-validation", "--"])
+            .args(args)),
+        _ => bail!("{USAGE}"),
+    }
+}
+
+fn test(root: &Path) -> Result<()> {
+    let mut tests = cargo();
+    tests.args(["test", "--locked", "--workspace", "--all-features"]);
+    if !cfg!(windows) {
+        run(Command::new("python3").args([
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            ".agents/skills/airwindows-meter-sync/scripts",
+        ]))?;
+        let scratch = root.join("target");
+        fs::create_dir_all(&scratch)?;
+        let reference = scratch.join("meter-upstream.csv");
+        run(Command::new("python3")
+            .args(["-B", "validation/reference.py", "--output"])
+            .arg(&reference))?;
+        tests.env("RSMETER_REFERENCE", reference);
+    }
+    run(&mut tests)
+}
+
+fn package(root: &Path, args: Vec<String>) -> Result<()> {
     let mut debug = false;
     let mut selected = Vec::new();
     for arg in args {
         match arg.as_str() {
             "--debug" => debug = true,
-            "all" => selected.extend(Format::ALL),
+            "all" => selected = Format::ALL.to_vec(),
             _ => {
                 let Some(format) = Format::ALL.iter().find(|format| arg == format.id()) else {
-                    bail!("unknown or unavailable format {arg}. {usage}");
+                    bail!("unknown or unavailable format {arg}. {USAGE}");
                 };
                 if !selected.contains(format) {
                     selected.push(*format);
@@ -81,17 +150,14 @@ fn main() -> Result<()> {
     if selected.is_empty() {
         selected.extend(Format::ALL);
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .context("workspace root")?;
     let target = env::current_exe()?
         .parent()
         .and_then(Path::parent)
         .context("target directory")?
         .join(if debug { "debug" } else { "release" });
     let dist = root.join(if debug { "dist/debug" } else { "dist" });
-    let mut build = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-    build.current_dir(root).args(["build", "--locked"]);
+    let mut build = cargo();
+    build.args(["build", "--locked"]);
     if !debug {
         build.arg("--release");
     }
@@ -112,6 +178,7 @@ fn main() -> Result<()> {
         let artifact = portable(&file, &dist, format)?;
         println!("{}", artifact.display());
     }
+    copy(&root.join("INSTALL.txt"), dist.join("INSTALL.txt"))?;
     notices(&dist)
 }
 
