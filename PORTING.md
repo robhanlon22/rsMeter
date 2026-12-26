@@ -174,7 +174,7 @@ Review both sides of each host boundary when changing that pin.
 | --- | --- | --- |
 | [CLAP](clap/src) | [Stereo audio](clap/src/audio.rs), editor sizing, host track color and state | Native API selection and editor attachment in `airwindows-clap-core` |
 | [AUv2](au/src) | [Property storage](au/src/properties.rs), [stereo loans and render cache](au/src/render.rs), transport and the [Cocoa view](au/src/view.rs) | Listener lifetimes, stream descriptions, source pulls, buffer headers and timestamps in `airwindows-au-core` |
-| [AUv3](auv3/src) | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) | Planar float descriptions in `airwindows-au-core`, GPUI window bridge and bundle metadata |
+| [AUv3](auv3/src) | Stereo negotiation, AppKit controller, [meter lifecycle](auv3/src/render.rs) and [transport block ownership](auv3/src/render/host.rs) | Extension entry point, buses, preset, render block and buffers in `airwindows-auv3-core`, planar float descriptions in `airwindows-au-core` |
 | [VST3](vst3/src) | COM callbacks, host streams, editor sizing and [channel planes](vst3/src/audio/planes.rs) | Single-component factory, loader exports and native parent handles in `airwindows-vst3-core` |
 | [LV2](lv2/src) | Stereo planes, transport offsets, state and [editor session](lv2/src/ui.rs) | Host feature lookup, URIDs and X11 lifecycle in `airwindows-lv2-core` |
 | [Rack](rack/src) | [SDK module](rack/src/bridge.cpp), CV and separate Rust engine and display [handles](rack/src/abi.rs) | SDK packaging and archive validation in `airwindows-packaging` |
@@ -272,8 +272,11 @@ reset, hide, resize and reopen. Pass an existing directory after `--`
 to capture just its test window. The [AUv3 host](auv3/examples/auv3_host.rs)
 uses the controller and AudioToolbox render block in process. It checks
 the stereo declaration, default preset, buffer ownership, crossed input
-planes, resource reallocation, bypass and the seven rates. Append `-- --headless` to
-skip the window. These tests require neither a DAW nor a physical input.
+planes, resource reallocation, bypass and the seven rates. The shared
+AppKit test window opens the editor before unit creation, resizes it and
+checks for leftover views after closing and reopening. Append
+`-- --headless` to skip the window. These tests require neither a DAW nor
+a physical input.
 
 For independent checks of a fresh Mac package, run
 [clap-validator](https://github.com/free-audio/clap-validator) and

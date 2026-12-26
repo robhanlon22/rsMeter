@@ -9,62 +9,40 @@ mod stimulus;
     reason = "Lend a native AppKit window to the editor under test"
 )]
 fn main() -> anyhow::Result<()> {
+    use airwindows_host_kit::Window;
     use anyhow::{Context, ensure};
-    use objc2::{MainThreadMarker, MainThreadOnly};
-    use objc2_app_kit::{
-        NSApplication, NSBackingStoreType, NSEvent, NSEventModifierFlags, NSEventType, NSWindow,
-        NSWindowStyleMask,
-    };
-    use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+    use objc2_foundation::{NSDate, NSPoint, NSRunLoop};
     use raw_window_handle::{AppKitWindowHandle, WindowHandle};
     use rs_meter::{Meter, Precision, Transport};
     use rs_meter_editor::{Editor, EditorSize, Session};
     use std::{path::PathBuf, process::Command, ptr::NonNull};
 
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
-    let mtm = MainThreadMarker::new().context("expected AppKit main thread")?;
-    let app = NSApplication::sharedApplication(mtm);
-    app.finishLaunching();
     let mut meter = Meter::default();
     // Exercise the double-precision path with the f64 reference stimulus.
     // At window 813 the score is visible in both full and compact views.
     meter.set_precision(Precision::Double);
     let session = Session::new(meter.monitor());
     let size = session.size();
-    let rect = NSRect::new(
-        NSPoint::ZERO,
-        NSSize::new(size.width.into(), size.height.into()),
-    );
-    // SAFETY: This is the main thread. The window is retained until after the editor closes.
-    let window = unsafe {
-        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(mtm),
-            rect,
-            NSWindowStyleMask::Borderless,
-            NSBackingStoreType::Buffered,
-            false,
-        );
-        window.setReleasedWhenClosed(false);
-        window
-    };
-    let parent = window.contentView().context("missing host view")?;
-    let raw = AppKitWindowHandle::new(NonNull::from(&*parent).cast());
+    let window = Window::new(size.width.try_into()?, size.height.try_into()?)?;
+    let parent = window.parent();
+    let number = parent
+        .window()
+        .context("missing host window")?
+        .windowNumber();
+    let raw = AppKitWindowHandle::new(NonNull::from(parent).cast());
     // SAFETY: parent stays alive until all editors have detached.
     let handle = unsafe { WindowHandle::borrow_raw(raw.into()) };
     let run = |seconds| {
         NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(seconds));
     };
     let capture = |name| -> anyhow::Result<()> {
-        app.updateWindows();
-        window.displayIfNeeded();
-        run(0.35);
-        let child = parent.subviews().firstObject().context("editor detached")?;
-        ensure!(child.frame() == parent.bounds());
-        ensure!(child.layer().context("missing layer")?.frame() == child.bounds());
-        ensure!(!child.isHidden());
+        window.verify_child()?;
         if let Some(dir) = &folder {
+            run(0.35);
             let status = Command::new("/usr/sbin/screencapture")
-                .args(["-x", "-o", "-l", &window.windowNumber().to_string()])
+                .args(["-x", "-o", "-l", &number.to_string()])
                 .arg(dir.join(format!("{name}.png")))
                 .status()?;
             ensure!(status.success(), "could not capture test window");
@@ -77,7 +55,7 @@ fn main() -> anyhow::Result<()> {
         let mouse = |kind| {
             NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
             kind, NSPoint::new(x, parent.bounds().size.height - y), NSEventModifierFlags::empty(),
-            0., window.windowNumber(), None, 0, 1, 0.,
+            0., number, None, 0, 1, 0.,
         ).context("could not create test event")
         };
         view.mouseMoved(&*mouse(NSEventType::MouseMoved)?);
@@ -88,8 +66,6 @@ fn main() -> anyhow::Result<()> {
         Ok(())
     };
 
-    window.center();
-    window.orderFrontRegardless();
     let editor = Editor::attach(&session, handle)?;
     ensure!(editor.show());
     run(0.2);
@@ -121,16 +97,15 @@ fn main() -> anyhow::Result<()> {
         height: 360,
     };
     ensure!(editor.resize(small));
-    window.setContentSize(NSSize::new(640., 360.));
+    window.resize(small.width.into(), small.height.into());
     capture("small")?;
     ensure!(session.size() == small);
     drop(editor);
-    run(0.1);
-    ensure!(parent.subviews().is_empty());
+    window.detached()?;
     let reopened = Editor::attach(&session, handle)?;
     ensure!(reopened.show());
     ensure!(reopened.resize(EditorSize::MIN));
-    window.setContentSize(NSSize::new(160., 80.));
+    window.resize(EditorSize::MIN.width.into(), EditorSize::MIN.height.into());
     capture("compact")?;
     click(55., 45.)?;
     click(55., 45.)?;
@@ -140,8 +115,7 @@ fn main() -> anyhow::Result<()> {
         .reader()
         .drain(|frame| assert!(frame.is_none(), "double-click did not reset"));
     drop(reopened);
-    run(0.1);
-    window.close();
+    window.detached()?;
     println!("Host view opened, updated, resized and reopened.");
     Ok(())
 }

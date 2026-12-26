@@ -11,14 +11,15 @@ license = "MIT"
 repository = "https://github.com/robhanlon22/rsMeter"
 
 [workspace.dependencies]
-airwindows-au-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-build = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-clap-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-host-kit = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-lv2-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-packaging = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
-airwindows-vst3-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "c6ceb01912ccee03035b30f70271dfe65961e577" }
+airwindows-au-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-auv3-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-build = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-clap-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-host-kit = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-lv2-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-packaging = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
+airwindows-vst3-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "901bc7efbc01bd8a2acf59b6b29ee702d19e8a53" }
 rs-meter = { path = "meter" }
 rs-meter-editor = { path = "editor" }
 rs-meter-plot = { path = "plot" }

@@ -4,8 +4,8 @@ Chris Johnson wrote [Airwindows Meter](https://github.com/airwindows/Meter).
 The analyzer and display algorithms in this port are based on that work.
 The original [MIT license](LICENSE) applies.
 
-The GPUI window bridge, shared CLAP, VST3, LV2 and AUv2 adapters, validation host
-helpers, packaging and release tools come from
+The GPUI window bridge, shared CLAP, VST3, LV2, AUv2 and AUv3 adapters,
+validation host helpers, packaging and release tools come from
 [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) at the revision
 pinned in [Cargo.toml](Cargo.toml). The window bridge carries the same
 2026 MIT notice. Build workflows and contributor tools draw on

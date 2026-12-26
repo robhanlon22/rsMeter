@@ -1,24 +1,20 @@
 //! AUAudioUnit subclass. The host changes formats while resources are released.
-use crate::{
-    fail,
-    render::{Host, Internal, Render},
-};
+use crate::render::{Host, Render};
 use airwindows_au_core::PlanarFloat;
+use airwindows_auv3_core::{Busses, Internal, fail, preset};
 use block2::DynBlock;
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, rc::Retained, runtime::Bool};
 use objc2_audio_toolbox::{
-    self as au, AUAudioUnit, AUAudioUnitBus, AUAudioUnitBusArray, AUAudioUnitBusType as Kind,
-    AUAudioUnitPreset, AudioComponentDescription, AudioComponentInstantiationOptions,
+    self as au, AUAudioUnit, AUAudioUnitBus, AUAudioUnitBusArray, AUAudioUnitPreset,
+    AudioComponentDescription, AudioComponentInstantiationOptions,
 };
 use objc2_avf_audio::AVAudioFormat;
 use objc2_core_audio_types::AudioStreamBasicDescription;
-use objc2_foundation::{NSArray, NSError, NSNumber, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSError, NSNumber, NSObjectProtocol};
 use rs_meter::Meter;
-use std::cell::OnceCell;
 
 struct UnitState {
-    inputs: OnceCell<Retained<AUAudioUnitBusArray>>,
-    outputs: OnceCell<Retained<AUAudioUnitBusArray>>,
+    busses: Busses,
     render: Render,
 }
 
@@ -37,12 +33,12 @@ define_class!(
         // SAFETY: Both selectors expose the AU-owned immutable bus arrays.
         #[unsafe(method_id(inputBusses))]
         fn inputs(&self) -> Option<Retained<AUAudioUnitBusArray>> {
-            self.ivars().inputs.get().cloned()
+            self.ivars().busses.inputs()
         }
 
         #[unsafe(method_id(outputBusses))]
         fn outputs(&self) -> Option<Retained<AUAudioUnitBusArray>> {
-            self.ivars().outputs.get().cloned()
+            self.ivars().busses.outputs()
         }
 
         // Bus limits alone leave the AUv2 bridge advertising arbitrary paired
@@ -54,7 +50,7 @@ define_class!(
 
         #[unsafe(method_id(factoryPresets))]
         fn presets(&self) -> Retained<NSArray<AUAudioUnitPreset>> {
-            NSArray::from_retained_slice(&[default_preset()])
+            NSArray::from_retained_slice(&[preset(0, rs_meter::PROGRAM)])
         }
 
         #[expect(unsafe_code, reason = "Read the format offered by AVFoundation")]
@@ -122,17 +118,6 @@ define_class!(
     }
 );
 
-#[expect(unsafe_code, reason = "Construct the native AUAudioUnitPreset")]
-fn default_preset() -> Retained<AUAudioUnitPreset> {
-    // SAFETY: Set both properties on a fresh preset before publishing it.
-    unsafe {
-        let preset = AUAudioUnitPreset::new();
-        preset.setNumber(0);
-        preset.setName(&NSString::from_str(rs_meter::PROGRAM));
-        preset
-    }
-}
-
 #[expect(
     unsafe_code,
     reason = "Construct and configure the AUAudioUnit and its buses"
@@ -143,8 +128,7 @@ pub(super) unsafe fn make(
     error: *mut *mut NSError,
 ) -> Option<Retained<AUAudioUnit>> {
     let object = Unit::alloc().set_ivars(UnitState {
-        inputs: OnceCell::new(),
-        outputs: OnceCell::new(),
+        busses: Busses::default(),
         render: Render::new(meter),
     });
     // SAFETY: Newly allocated AUAudioUnit subclass with initialized ivars.
@@ -156,47 +140,13 @@ pub(super) unsafe fn make(
         ]
     };
     let unit = unit?;
-    // SAFETY: The standard stereo format is a non-interleaved 32-bit float pair.
-    let format = unsafe {
-        AVAudioFormat::initStandardFormatWithSampleRate_channels(AVAudioFormat::alloc(), 44100., 2)
-    }?;
-    let state = unit.ivars();
-    for (kind, slot) in [(Kind::Input, &state.inputs), (Kind::Output, &state.outputs)] {
-        // SAFETY: The Objective-C bus initializer takes an AVAudioFormat and
-        // NSError**. The framework bindings omit this cross-framework method.
-        let bus: Option<Retained<AUAudioUnitBus>> =
-            unsafe { msg_send![AUAudioUnitBus::alloc(), initWithFormat: &*format, error: error] };
-        let bus = bus?;
-        // SAFETY: Both one-bus arrays belong to this unit. The initializer
-        // copies the supplied array and the channel-count property is retained.
-        let array = unsafe {
-            bus.setMaximumChannelCount(2);
-            bus.setSupportedChannelCounts(Some(&NSArray::from_retained_slice(&[
-                NSNumber::new_u32(2),
-            ])));
-            AUAudioUnitBusArray::initWithAudioUnit_busType_busses(
-                AUAudioUnitBusArray::alloc(),
-                &unit,
-                kind,
-                &NSArray::from_retained_slice(&[bus]),
-            )
-        };
-        slot.set(array).ok()?;
-    }
-    // SAFETY: The unit is initialized and retains its one factory preset.
-    unsafe { unit.setCurrentPreset(Some(&default_preset())) };
-    Some(unit.into_super())
-}
-
-#[expect(unsafe_code, reason = "Read a borrowed AVAudioFormat description")]
-fn description(busses: &AUAudioUnitBusArray) -> AudioStreamBasicDescription {
-    // SAFETY: We always construct a one-bus array. The stream description is
-    // valid until the retained AVAudioFormat goes out of scope.
+    // SAFETY: Install this unit's stereo busses once with the caller's error
+    // slot, then set the preset before publishing the initialized unit.
     unsafe {
-        let bus = busses.objectAtIndexedSubscript(0);
-        let format: Retained<AVAudioFormat> = msg_send![&*bus, format];
-        *format.streamDescription().as_ref()
+        unit.ivars().busses.install(&unit, false, error)?;
+        unit.setCurrentPreset(Some(&preset(0, rs_meter::PROGRAM)));
     }
+    Some(unit.into_super())
 }
 
 fn supported(fmt: &AudioStreamBasicDescription) -> bool {
@@ -211,11 +161,10 @@ impl Unit {
     )]
     fn configure(&self) -> bool {
         let state = self.ivars();
-        let (Some(input), Some(output)) = (state.inputs.get(), state.outputs.get()) else {
+        let Some([fmt, output]) = state.busses.descriptions() else {
             return false;
         };
-        let fmt = description(input);
-        if fmt != description(output) || !supported(&fmt) {
+        if fmt != output || !supported(&fmt) {
             return false;
         }
         // SAFETY: This runs at allocation while the host's transport block is

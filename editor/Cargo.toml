@@ -18,7 +18,7 @@ airwindows-gpui.workspace = true
 anyhow.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2.workspace = true
+airwindows-host-kit = { workspace = true, features = ["native"] }
 raw-window-handle.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSApplication", "NSGraphics", "NSEvent", "NSGraphicsContext"] }
+objc2-app-kit = { workspace = true, features = ["NSEvent", "NSGraphicsContext"] }
 objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop", "NSArray"] }
