@@ -1,0 +1,49 @@
+# rsMeter for VCV Rack 2
+
+Watch one voice while every channel passes through at its original
+voltage. Hold a transient on screen or trigger a fresh sweep at the
+beginning of each phrase.
+
+<!-- patch -->
+
+<h2 id="patch">Patch the meter</h2>
+
+1. Add **rsAirwindows → Meter** and connect your signal to **IN L**
+   and **IN R**.
+2. Patch **THRU L** and **THRU R** to the next module, or leave the
+   outputs unconnected to monitor in parallel. Meter copies each input
+   in the same processing step, including during hold, reset and bypass.
+   Rack delays each cable by
+   [one sample](https://vcvrack.com/manual/VoltageStandards). Monitoring
+   in parallel keeps the timing of the original path.
+3. Use **CH** to select a pair of channels from 1 to 16. Changing
+   channels starts a fresh trace. So does changing the channel count on
+   either input. Follow the [zero-crossing, peak and slew lanes](https://robhanlon22.github.io/rsAirwindows/meter/#sweep)
+   to read the signal. The meter treats ±5 V as full scale.
+
+<h2 id="polyphony">Mono and polyphonic signals</h2>
+
+One input cable feeds both sides of the measurement. Its signal still
+leaves only the corresponding output. A mono cable supplies the same
+reading for every **CH** setting. A polyphonic cable contributes zero
+for a missing voice. If neither cable supplies the selected voice, the
+sweep waits.
+
+For example, connect a four-voice chord to the left input and a mono
+bass to the right. Turn **CH** from 1 to 4 to compare each note with the
+same bass. The left output still carries all four notes.
+
+<h2 id="hold">Hold and reset</h2>
+
+Press **HOLD** to freeze or resume the sweep. A high signal at **GATE**
+also freezes it. A manual hold stays on when the gate falls.
+
+Press **RESET** or send a rising edge to **TRIG** to clear the sweep,
+the partial measurement window, the score and manual hold. A high gate
+keeps the fresh display frozen. Both CV inputs switch on at 1 V and
+rearm at 0.1 V. Bring **TRIG** low between resets.
+
+<!-- credits -->
+
+Chris Johnson created [Airwindows Meter](https://github.com/airwindows/Meter).
+[Support Chris on Patreon](https://www.patreon.com/airwindows).
