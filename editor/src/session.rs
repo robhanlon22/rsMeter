@@ -15,18 +15,19 @@ pub struct EditorSize {
 }
 
 impl EditorSize {
-    /// Small enough to use as a score-only display.
+    /// Smallest accepted size, 160 × 80 host units.
     pub const MIN: Self = Self {
         width: 160,
         height: 80,
     };
-    /// Bound GPU texture and layout sizes even when loading corrupt presets.
+    /// Largest accepted size, 5,150 × 2,880 host units.
     pub const MAX: Self = Self {
         width: 5150,
         height: 2880,
     };
 
-    /// Apply the same limits for host negotiation, user resizing, and state restore.
+    /// Clamp each dimension independently to [`Self::MIN`] and [`Self::MAX`].
+    /// [`Session::restore`] rejects out-of-range records instead of clamping them.
     pub fn constrained(self) -> Self {
         Self {
             width: self.width.clamp(Self::MIN.width, Self::MAX.width),
@@ -54,7 +55,25 @@ struct Preferences {
     accent: AtomicU32,
 }
 
-/// One meter's editor state, retained when a host destroys and reopens the view.
+/// Preferences and monitor shared by the views of one meter.
+///
+/// Clones share changes immediately. Hosts can save the size separately
+/// from the transient track color, hold state, and measurements.
+///
+/// ```
+/// use rs_meter::Meter;
+/// use rs_meter_editor::{EditorSize, Session};
+///
+/// let meter = Meter::default();
+/// let session = Session::new(meter.monitor());
+/// let small = EditorSize { width: 640, height: 360 };
+/// session.set_size(small);
+/// let saved = session.state();
+/// let restored = Session::new(meter.monitor());
+/// assert_eq!(restored.restore(&saved), Some(small));
+/// assert_eq!(restored.restore(&saved[..8]), None);
+/// assert_eq!(restored.size(), small);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Session {
     pub(crate) monitor: Monitor,
@@ -85,14 +104,15 @@ impl Session {
         }
     }
 
-    /// Remember a size accepted by the host.
+    /// Remember the size after [clamping both dimensions](EditorSize::constrained).
     pub fn set_size(&self, size: EditorSize) {
         self.preferences
             .size
             .store(size.constrained().packed(), Relaxed);
     }
 
-    /// Set an optional host track color in 24-bit RGB.
+    /// Use the low 24 bits as a track color in `0xRRGGBB` order.
+    /// Pass `None` to restore the default accent.
     pub fn set_accent(&self, color: Option<u32>) {
         self.preferences
             .accent
@@ -104,7 +124,8 @@ impl Session {
         (v != 0).then_some(v & 0xffffff)
     }
 
-    /// Serialize only persistent settings. Audio history stays transient.
+    /// Encode the size as `RSM1` followed by a little-endian 64-bit word.
+    /// Width occupies the upper 32 bits and height occupies the lower 32.
     pub fn state(&self) -> [u8; STATE_SIZE] {
         let mut bytes = [0; STATE_SIZE];
         bytes[..4].copy_from_slice(b"RSM1");
@@ -112,7 +133,9 @@ impl Session {
         bytes
     }
 
-    /// Validate the entire state before applying it. Invalid state has no effect.
+    /// Apply a record produced by [`Self::state`] and return the restored size.
+    /// A wrong length, header, or out-of-range size returns `None` without
+    /// changing the session.
     pub fn restore(&self, bytes: &[u8]) -> Option<EditorSize> {
         let bits = u64::from_le_bytes(bytes.strip_prefix(b"RSM1")?.try_into().ok()?);
         let size = EditorSize {

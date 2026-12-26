@@ -6,7 +6,11 @@ use airwindows_gpui::{
 };
 use std::time::Duration;
 
-/// Native editor. Create, resize and drop on the host GUI thread before the parent is released.
+/// Native child window owned by a plug-in instance.
+///
+/// Create, show, resize, hide, and drop the editor on the host GUI thread.
+/// Keep the parent alive until the editor has been dropped. Reuse the same
+/// [`Session`] when opening a replacement window.
 #[derive(Debug)]
 pub struct Editor {
     window: airwindows_gpui::Editor,
@@ -20,10 +24,12 @@ impl EditorSize {
 }
 
 impl Editor {
-    /// Create a hidden editor inside a native DAW parent.
+    /// Attach a hidden child at [`Session::size`]. Call [`Self::show`] when
+    /// the host is ready to display it.
     ///
     /// # Errors
-    /// Returns an error if the native child view or GPU renderer cannot be created.
+    /// Returns an error if child creation, the refresh timer, or renderer
+    /// setup fails. On macOS this also fails outside the AppKit main thread.
     pub fn attach(session: &Session, parent: WindowHandle<'_>) -> anyhow::Result<Self> {
         let settings = WindowSettings::new()
             .with_title(rs_meter::NAME)
@@ -51,17 +57,20 @@ impl Editor {
         })
     }
 
-    /// Make the child visible.
+    /// Request visibility and a refresh. Return `false` if either request fails.
     pub fn show(&self) -> bool {
         self.window.show()
     }
 
-    /// Temporarily hide the child without losing its history.
+    /// Hide the child and suspend refreshes. Measurement can continue.
+    /// Return `false` if the native hide or event poll request fails.
     pub fn hide(&self) -> bool {
         self.window.hide()
     }
 
-    /// Apply a negotiated size and remember it for the next open.
+    /// Request a negotiated size and record it immediately on success.
+    /// Return `false` if the size is outside the limits of [`EditorSize`]
+    /// or the native window rejects it.
     pub fn resize(&self, size: EditorSize) -> bool {
         if size != size.constrained() || !self.window.resize(size.native()) {
             return false;

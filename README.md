@@ -1,161 +1,126 @@
 # rsMeter
 
-> [!IMPORTANT]
-> **rsMeter is an experimental, independent Rust port of [Airwindows Meter](https://github.com/airwindows/Meter).**
->
-> Chris Johnson designed Meter and its distinctive way of looking at music.
-> All credit for the original goes to him.
-> **[Support Chris on Patreon](https://www.patreon.com/airwindows)** to help
-> him keep developing and sharing Airwindows.
->
-> [Airwindows](https://www.airwindows.com/) · [YouTube](https://www.youtube.com/user/airwindows) ·
-> [Bluesky](https://bsky.app/profile/airwindows.com) · [GitHub](https://github.com/airwindows) ·
-> [Bandcamp](https://airwindows.bandcamp.com/)
+rsMeter shows how a stereo signal reaches its peaks. Two drum hits can peak
+at the same level yet have very different attacks. Find each hit in **Peak**,
+then look straight down at **Slew** to see how sharply the signal changed.
+The **Zero cross** lane above them helps you follow the bass underneath.
 
-rsMeter shows how bass, peaks and transients move together. Put it on a
-stereo track or your mix bus. It passes the samples through unchanged and
-adds zero latency. You can also open a WAV or monitor an input in the
-standalone app.
+Inspect a WAV or live input in the standalone app, insert the plug-in on
+a stereo track, or patch the meter into VCV Rack 2. The DAW plug-ins pass
+both channels through unchanged and report zero samples of latency.
+
+This is an experimental, independent Rust port of Chris Johnson’s
+[Airwindows Meter](https://github.com/airwindows/Meter).
+[Support Chris on Patreon](https://www.patreon.com/airwindows).
 
 [Manual](https://robhanlon22.github.io/rsAirwindows/meter/) ·
 [Get started](https://robhanlon22.github.io/rsAirwindows/meter/start/) ·
 [Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![rsMeter showing zero-crossing, peak and slew measurements from a stereo test signal](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
-
-The analyzer, score and sweep are written in Rust. The standalone app and
-DAW plug-ins draw the same [GPUI](https://gpui.rs) view. The
-[VCV Rack module](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
-draws the same measurements on its panel.
-rsMeter shares the native window, plug-in adapters and build tools with
-[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) and has its own
-plug-in IDs and releases. The analyzer has no runtime dependencies. You can
-build every format without a JUCE checkout, original Meter binary or SDK
-submodules. The optional Rack build uses the Rack 2 SDK.
-
-| Host | Formats |
-| --- | --- |
-| macOS | CLAP, VST3, AUv2 and AUv3 |
-| Windows, including 32-bit x86 hosts | CLAP and VST3 |
-| Linux, including 32-bit x86 hosts | CLAP, VST3 and LV2 |
-| VCV Rack 2 on Apple silicon or x86-64 Linux | Meter with 16-channel through ports, hold gate and reset trigger |
-
-## Read the sweep
-
-The cursor moves right by one column about every 43 ms. Wider windows
-show more history. Each column holds measurements from both channels.
-
-| Lane | What to look for |
-| --- | --- |
-| **Zero cross** | Longer gaps between sign changes reach lower on the scale. Watch where the bass settles. The Hz labels are a guide for simple waves. |
-| **Peak** | The loudest sample in the window sets the height of each dot. Streaks at the top flag sustained peaks near full scale. |
-| **Slew** | Larger changes from sample to sample reach higher. Compare an attack here with its height in the peak lane. |
-
-The moving bars and flashes show how closely the three measurements
-line up. The ribbon across the top tracks their balance over time.
-Chris’s **Score** tends to fall when the bars line up and the dark dots
-spread evenly across the height of the ribbon. A dash means the score
-is undefined or still at least 1,000. The score has no loudness units.
-For a fair comparison, use the same version of rsMeter, reset before
-each pass and play the same passage.
-
-- **Click the plot** or choose **Hold** to freeze measurement. Click again
-  to resume. In a DAW that reports a stopped playhead past the start, the
-  meter pauses automatically. Clicking inverts that transport behavior.
-- **Double-click the plot** or choose **Reset** to clear the sweep and score
-  and return to following the transport. The plug-in always passes audio.
-- **Resize** to change the history span. A very small window emphasizes
-  the score and balance color. Click and double-click still work.
+![Four descending zero-crossing traces above nearly steady peaks and a repeating slew pattern in rsMeter](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
 
 ## Build
 
-For a numbered build, download `rsMeter-N.tar.gz` from the
+For a numbered build, download **`rsMeter-N.tar.gz`** from the
 [latest release](https://github.com/robhanlon22/rsMeter/releases/latest)
-and extract it. The app and plug-ins report that release number. Git
-clones and GitHub’s automatic source archives use development version 0.
+and extract it. `N` is the release number. Git checkouts and GitHub’s
+automatic source archives report build `0`.
 
-Use [rustup](https://rustup.rs/) and the native build tools for your platform.
-[rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.101.0 for this
-checkout. On macOS use the Xcode command line tools. On Windows use the
-MSVC C++ build tools and Windows SDK. On Ubuntu install the packages in
-the [Linux build step](.github/workflows/rust.yml).
+Install [rustup](https://rustup.rs/) and the tools for your platform.
+[The toolchain file](rust-toolchain.toml) selects Rust 1.101.0.
 
-In the extracted folder or at the root of a clone, run
+- **macOS 14 or later** — Xcode Command Line Tools.
+- **Windows** — Visual Studio Build Tools with **Desktop development with C++**
+  and the Windows SDK.
+- **Linux** — a C++ compiler and the [Linux build dependencies](CONTRIBUTING.md#linux-build-dependencies).
+
+From the folder containing `Cargo.toml`, build the standalone app.
 
 ```sh
-cargo xtask package
+cargo xtask package app
 ```
 
-The first build downloads the locked crates, including one pinned revision
-of rsAirwindows. The command builds for the current machine in
-`dist/` and leaves plug-in search paths alone. To pick a format, run
-`cargo xtask package clap`, `vst3`, `app`, `lv2` (Linux) or `au` (macOS). Append
-`--debug` for a development build in `dist/debug/`.
-
-For **32-bit x86 hosts**, install the [i686 build prerequisites](CONTRIBUTING.md#32-bit-hosts)
-and run `cargo xtask package --i686` on Windows or Linux. The plug-ins go to
-`dist/i686/`. The standalone app stays 64-bit.
-
-For **VCV Rack 2**, set `RACK_DIR` to an unpacked
-[Rack SDK](https://vcvrack.com/manual/Building) and run
-`cargo xtask package rack`. Follow the [Rack guide](rack/README.md) to
-install the `.vcvplugin`, select a channel and patch the CV controls.
+The first build fetches the locked dependencies, including the pinned
+[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) crates.
+It writes to `dist/` and leaves your plug-in folders alone.
 
 ## Run the app
 
-Open `dist/rsMeter.app` on macOS, `dist/rsMeter.exe` on Windows or
-`dist/rsMeter` on Linux. The window title shows the build number.
-Run the executable with `--version` to print it without opening a window.
-For a quick development run with a file, use
-`cargo run --locked -p rs-meter-app -- path/to/file.wav`.
+1. Open `dist/rsMeter.app` on macOS, `dist/rsMeter.exe` on Windows, or
+   `dist/rsMeter` on Linux. The title shows the build number.
+2. Drop a WAV onto the window or choose **Open WAV** (⌘O on macOS,
+   Ctrl+O elsewhere). The file advances silently at its own sample rate.
+3. Press **H** to hold an attack. Press **H** again to continue from the
+   same point. **R** clears the trace and score. To start over, reopen the
+   file.
 
-Drop a WAV on the window or choose **Open WAV**. The file advances at
-its own sample rate, silently. **Start input** opens the default audio
-input only when you ask. **Stop** releases it. Both sources use the first
-two channels and duplicate mono. The app has no audio output.
+At **Finished**, the last sweep stays on screen. To measure the default
+audio input, choose **Stop** if a file is running, then **Start input**.
+**Stop** releases the device. Both sources use the first two channels and
+duplicate mono. The app has no audio output.
 
-Use **H** for hold and **R** for reset. Use **⌘O** on macOS or **Ctrl+O**
-on Linux and Windows for the file picker.
+## Read the sweep
+
+Each column covers about 43 ms of both channels. In the screenshot,
+the top trace drops four times while the peaks stay near the same level.
+Widen the window to see more history. At small sizes the score and
+colors take the place of the scales.
+
+| Lane | What a dot tells you |
+| --- | --- |
+| Zero cross | Longer gaps between sign changes land lower. The frequency labels are a guide for simple tones. |
+| Peak | The highest absolute sample sets the height. Red streaks flag peaks close to full scale. |
+| Slew | Larger changes between adjacent samples land higher. Very sharp changes leave strokes along the bottom edge. |
+
+The bars flash as they line up. Alignment and an even spread of dots
+across the ribbon at the top tend to lower the [score](https://robhanlon22.github.io/rsAirwindows/meter/#score).
+It has no loudness units. A dash means the score is undefined or at least
+1,000. To compare mixes, use the same version, reset before each pass,
+and play the same passage for the same duration.
 
 ## Install a plug-in
 
-Quit your host. Copy the entire plug-in file or bundle from `dist/` or
-`dist/i686/` to the matching folder. Create the folder if needed.
-See [INSTALL.txt](INSTALL.txt) for all desktop formats.
+Run `cargo xtask package` to build the app and all desktop plug-ins for
+your platform. To build just one, append its name from the table.
+[INSTALL.txt](INSTALL.txt) lists the files to copy and where they go.
 
-| Platform | CLAP | VST3 |
-| --- | --- | --- |
-| macOS | `~/Library/Audio/Plug-Ins/CLAP/` | `~/Library/Audio/Plug-Ins/VST3/` |
-| Windows | `%LOCALAPPDATA%\Programs\Common\CLAP\` | `%LOCALAPPDATA%\Programs\Common\VST3\` |
-| Linux | `~/.clap/` | `~/.vst3/` |
+| Platform | Desktop build choices |
+| --- | --- |
+| macOS | `clap`, `vst3`, `au` (AUv2), `app` (includes experimental AUv3) |
+| Windows | `clap`, `vst3` |
+| Linux | `clap`, `vst3`, `lv2` |
 
-On Linux, copy the entire `rsMeter.lv2` directory to `~/.lv2/`. The editor
-uses X11. The optional transport input lets a host pause the meter with
-the playhead. Without host time the meter runs freely.
+For a **32-bit x86 host** on Windows or Linux, use the
+[i686 build](CONTRIBUTING.md#32-bit-hosts). Match the host process even
+when a 64-bit host uses 32-bit samples.
 
-Choose the build that matches the host process. Keep different architectures
-in separate search paths if you use both.
+For [VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
+on Apple silicon or x86-64 Linux, [build and patch the Rack module](rack/README.md)
+separately. You can watch one voice while all 16 channels pass through.
 
-On macOS, copy `dist/rsMeter.component` to
-`~/Library/Audio/Plug-Ins/Components/` for AUv2. The app bundle also
-contains an experimental AUv3 extension. Keep it inside the app.
-The Mac bundles target macOS 14 or later and use local ad-hoc signatures
-without notarization.
-
-Reopen your DAW, rescan if necessary and look for **rsMeter** under
-**rsAirwindows**. The distinct IDs let it coexist with Chris’s Meter.
+In a DAW, look for **rsMeter** under **rsAirwindows**. Its own plug-in IDs
+let it coexist with Chris’s Meter. Click the plot to hold the sweep while
+the audio continues. A stopped playhead past the start can hold it
+automatically. Clicking reverses that behavior. Double-click to clear
+the display and follow playback again.
 
 ## Verify and contribute
 
-Run `cargo xtask check` for lint. In a full clone, `cargo xtask test`
-compares the Rust port with the original C++ and recorded measurements.
-In a source archive, `cargo test --locked --workspace --all-features`
-uses the recorded measurements. After packaging, use
-`cargo xtask verify --gui` to open the plug-ins in a small native host.
-The [contributor guide](CONTRIBUTING.md) lists prerequisites. See
-[porting notes](PORTING.md) for the original measurements, differences,
-test coverage and limits.
+The [analyzer](meter/) has no runtime dependencies. The app and desktop
+plug-ins share a [GPUI](https://gpui.rs) editor. Rack draws the same sweep
+with NanoVG. See the [porting notes](PORTING.md) for measurement timing,
+real-time constraints, and comparisons with the original C++. The
+[contributor guide](CONTRIBUTING.md) covers tests and native host checks.
 
-Released under the [MIT license](LICENSE). See [credits](THIRD_PARTY.md)
-and [dependency notices](DEPENDENCIES.txt).
+## Credits
+
+Chris Johnson designed Meter and its scoring system.
+[Airwindows](https://www.airwindows.com/) ·
+[YouTube](https://www.youtube.com/user/airwindows) ·
+[Bluesky](https://bsky.app/profile/airwindows.com) ·
+[GitHub](https://github.com/airwindows) ·
+[Bandcamp](https://airwindows.bandcamp.com/)
+
+[MIT license](LICENSE) · [Code and credits](THIRD_PARTY.md) ·
+[Dependency notices](DEPENDENCIES.txt)
