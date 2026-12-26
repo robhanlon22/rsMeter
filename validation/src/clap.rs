@@ -21,6 +21,8 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     // SAFETY: Load only this workspace's locally built CLAP binary. Clack
     // retains the library until the last plug-in instance is destroyed.
     let entry = unsafe { PluginEntry::load(path) }?;
+    #[cfg(windows)]
+    airwindows_host_kit::verify_mapping(path, true)?;
     let factory = entry.get_plugin_factory().context("missing CLAP factory")?;
     let mut descriptors = factory.plugin_descriptors();
     let plugin = descriptors.next().context("missing CLAP descriptor")?;
@@ -110,7 +112,7 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         process(&mut instance, rate)?;
     }
     if gui {
-        let window = crate::editor_parent()?;
+        let mut window = crate::editor_parent()?;
         for rate in [44100., 192000.] {
             let handle = instance.plugin_handle();
             let editor = handle.get_extension::<PluginGui>().context("missing GUI")?;
@@ -123,12 +125,25 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
             editor.show(&handle)?;
             window.verify_child()?;
             #[cfg(target_os = "linux")]
+            if rate == 44100. {
+                crate::verify_controls(&window)?;
+            }
+            #[cfg(target_os = "linux")]
             let before = window.plot(crate::PLOT)?;
             process(&mut instance, rate)?;
             #[cfg(target_os = "linux")]
             window.verify_update(crate::PLOT, &before)?;
             let handle = instance.plugin_handle();
             let editor = handle.get_extension::<PluginGui>().context("missing GUI")?;
+            for (w, h) in crate::RESIZES {
+                let size = GuiSize {
+                    width: w.into(),
+                    height: h.into(),
+                };
+                editor.set_size(&handle, size)?;
+                window.resize_and_verify(w, h)?;
+                ensure!(editor.get_size(&handle) == Some(size));
+            }
             editor.hide(&handle)?;
             editor.destroy(&handle);
             window.detached()?;

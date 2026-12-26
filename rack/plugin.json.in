@@ -1,0 +1,20 @@
+{
+  "slug": "rsMeter",
+  "name": "rsMeter",
+  "brand": "rsAirwindows",
+  "version": "2.@RELEASE@.0",
+  "license": "MIT",
+  "author": "Rob Hanlon, Chris Johnson and contributors",
+  "authorUrl": "https://github.com/robhanlon22",
+  "manualUrl": "https://robhanlon22.github.io/rsAirwindows/meter/rack/",
+  "sourceUrl": "https://github.com/robhanlon22/rsMeter",
+  "donateUrl": "https://www.patreon.com/airwindows",
+  "modules": [
+    {
+      "slug": "Meter",
+      "name": "Meter",
+      "description": "Stereo zero-crossing, peak and slew display with a polyphonic through path and CV hold and reset",
+      "tags": ["Visual", "Polyphonic"]
+    }
+  ]
+}

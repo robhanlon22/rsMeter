@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 rs-meter.workspace = true
+rs-meter-plot.workspace = true
 gpui.workspace = true
 airwindows-gpui.workspace = true
 anyhow.workspace = true

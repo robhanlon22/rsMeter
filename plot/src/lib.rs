@@ -1,0 +1,303 @@
+//! Meter's retained sweep and display geometry for GPUI and Rack's NanoVG canvas.
+//! Only the display thread drains history or paints. Each column represents one
+//! measurement window and reflows on resize without advancing the score.
+#![forbid(unsafe_code)]
+
+mod sweep;
+use rs_meter::{Balance, Column, Dots, HISTORY};
+pub use sweep::Sweep;
+
+/// Empty plot color, as 24-bit RGB.
+pub const PAPER: u32 = 0x141819;
+
+/// Reference tick positions in the original 600-unit coordinate system.
+pub const TICKS: &[(f32, &str)] = &[
+    (29., "3.5 kHz"),
+    (58., "1 kHz"),
+    (77., "500 Hz"),
+    (103.02, "200 Hz"),
+    (130.02, "100 Hz"),
+    (150.2, "60 Hz"),
+    (164.9, "45 Hz"),
+    (175.2, "35 Hz"),
+    (260., "−6 dB"),
+    (301.02, "−12 dB"),
+    (330.02, "−18 dB"),
+    (350.2, "−24 dB"),
+    (364.9, "−30 dB"),
+    (375.2, "−36 dB"),
+    (460., "exciting"),
+    (501.02, "present"),
+    (530.02, "absent"),
+    (550.2, ""),
+    (564.9, ""),
+    (575.2, ""),
+];
+
+/// A filled rectangle or a round marker, in display coordinates relative to the plot.
+/// The C layout lets the Rack widget read a whole frame in one call.
+#[derive(Debug, Copy, Clone, Default, PartialEq)]
+#[repr(C)]
+pub struct Quad {
+    /// Left, top, width and height.
+    pub bounds: [f32; 4],
+    /// Straight RGBA components in the range 0 to 1.
+    pub fill: [f32; 4],
+    /// Corner radius. A marker uses half its diameter.
+    pub radius: f32,
+    /// Inner border width.
+    pub stroke: f32,
+    /// Border color in the same format as the fill.
+    pub edge: [f32; 4],
+}
+
+fn color([r, g, b]: [f32; 3]) -> [f32; 4] {
+    [r.clamp(0., 1.), g.clamp(0., 1.), b.clamp(0., 1.), 1.]
+}
+
+fn rgb(hex: u32) -> [f32; 4] {
+    let [_, r, g, b] = hex.to_be_bytes();
+    [
+        f32::from(r) / 255.,
+        f32::from(g) / 255.,
+        f32::from(b) / 255.,
+        1.,
+    ]
+}
+
+fn alpha(mut color: [f32; 4], opacity: f32) -> [f32; 4] {
+    color[3] = opacity;
+    color
+}
+
+impl Sweep {
+    /// Emit clipped-by-the-caller geometry for one view. The compact mode
+    /// uses the latest tone as the background and omits the scale.
+    pub fn paint(&self, width: f32, height: f32, compact: bool, draw: impl FnMut(Quad)) {
+        let scale = height / 600.;
+        if width < 1. || scale <= 0. || !width.is_finite() || !scale.is_finite() {
+            return;
+        }
+        let mut plot = Plot { draw, scale, width };
+        let columns = &self.columns;
+        let last = columns.back();
+        let tone = last.map_or(rgb(PAPER), |c| color(c.tone));
+        plot.rect(0., 0., width, 600., if compact { tone } else { rgb(PAPER) });
+        if !compact {
+            for &(y, _) in TICKS {
+                plot.rule(y, 0x303638, 1.);
+            }
+            plot.rect(0., 0., width, 19.5, rgb(0x262b2d));
+            for lane in [20., 200., 400.] {
+                plot.rule(lane, 0x808687, 1.);
+            }
+        }
+        let limit = (width as usize).clamp(1, HISTORY);
+        let head = (self.sequence % limit as u64) as usize;
+        let visible = columns.len().min(limit);
+        let step = width / limit as f32;
+        let begin = (head + limit - visible) % limit;
+        for (i, column) in columns.iter().skip(columns.len() - visible).enumerate() {
+            let x = ((begin + i) % limit) as f32 * step;
+            plot.column(x, step, column);
+        }
+        if let Some(column) = last {
+            plot.cursor(head as f32 * step, column, self.balance());
+        }
+    }
+}
+
+struct Plot<F> {
+    draw: F,
+    scale: f32,
+    width: f32,
+}
+
+impl<F: FnMut(Quad)> Plot<F> {
+    fn rule(&mut self, y: f32, color: u32, thickness: f32) {
+        self.rect(0., y, self.width, thickness / self.scale, rgb(color));
+    }
+
+    fn rect(&mut self, x: f32, y: f32, width: f32, height: f32, fill: [f32; 4]) {
+        if width > 0. && height > 0. && y < 600. && y + height > 0. {
+            (self.draw)(Quad {
+                bounds: [x, y * self.scale, width, height * self.scale],
+                fill,
+                ..Quad::default()
+            });
+        }
+    }
+
+    fn circle(&mut self, x: f32, y: f32, r: f32, fill: [f32; 4], edge: [f32; 4]) {
+        if r <= 0. || y - r > 600. * self.scale || y + r < 0. {
+            return;
+        }
+        (self.draw)(Quad {
+            bounds: [x - r, y - r, r * 2., r * 2.],
+            radius: r,
+            fill,
+            stroke: (self.scale.sqrt() * 1.618).min(r),
+            edge,
+        });
+    }
+
+    fn column(&mut self, x: f32, step: f32, c: &Column) {
+        let ink = rgb(0xd6d9d8);
+        self.rect(
+            x,
+            c.zero.position - c.zero.width * 0.5,
+            step,
+            c.zero.width,
+            ink,
+        );
+        self.rect(
+            x,
+            400. - c.level.position - c.level.width,
+            step,
+            c.level.width + 1.618 / self.scale,
+            ink,
+        );
+        self.rect(x, 600. - c.slew.position, step, c.slew.width, ink);
+        for dot in c.dots {
+            self.dots(x, dot);
+        }
+        self.rect(x, 0., step, 19.5, color(c.tone));
+        self.rect(
+            x,
+            c.mark - c.opacity,
+            step,
+            1. + c.opacity,
+            alpha(rgb(0x111111), c.opacity.clamp(0., 1.)),
+        );
+    }
+
+    fn dots(&mut self, x: f32, d: Dots) {
+        // Lift dark dots for a graphite surface while retaining their signal hue.
+        let tint = color(d.color.map(|v| 0.27 + 0.73 * v));
+        if d.clip > 0. {
+            self.rect(x, 400.9 - d.clip, 1.9, d.clip, rgb(0xff150c));
+        }
+        if d.peak > 0. {
+            let size = d.peak_size + 0.618;
+            self.rect(x, 400. - d.peak, size, size, tint);
+        }
+        if d.slew > 194. {
+            let height = (d.slew - 194.).sqrt() * 1.618;
+            self.rect(x, 599. - height, 1.618, height, tint);
+        } else {
+            self.rect(x, 600. - d.slew, d.slew_size + 0.618, d.slew_size, tint);
+        }
+        let size = d.bass_size + (d.peak / 140.).powi(4);
+        if d.bass + size < 199. {
+            self.rect(x, d.bass, size, size, tint);
+        }
+    }
+
+    fn cursor(&mut self, x: f32, c: &Column, balance: Balance) {
+        let bass = balance.bass.min(15.) * 11.933333;
+        let peak = balance.peak.min(16.) * 12.4375;
+        let slew = balance.slew.min(19.) * 10.473684;
+        let position = (bass + peak + slew) / 3.;
+        let opacity = (balance.flash as f32 * 0.0005).clamp(0., 1.);
+        let radius = balance.flash.sqrt().floor() as f32;
+        let [peak_width, slew_width, bass_width] = balance.widths;
+        for (y, height, w, bright, dark) in [
+            (200., bass, bass_width, 0x00ff0a, 0x00c800),
+            (400., peak, peak_width, 0x0a5aff, 0x0014c8),
+            (600., slew, slew_width, 0xff0a00, 0xb40000),
+        ] {
+            self.circle(
+                x,
+                (y - position) * self.scale,
+                radius,
+                alpha(rgb(bright), opacity),
+                alpha(rgb(dark), opacity),
+            );
+            self.rect(x - w, y - height, w * 2., height, rgb(dark));
+        }
+        if let Some(score) = balance.score.filter(|score| *score <= 40.) {
+            let radius = (self.scale * balance.animation * balance.progress as f32).sqrt();
+            let y = score as f32 * 15. * self.scale + radius;
+            let z = balance.factor.clamp(0., 1.);
+            let tint = color(c.tone.map(|v| v * (1. - z) + z * z));
+            self.circle(x, y, radius, tint, rgb(0x080808));
+            if balance.rising {
+                self.circle(x, y, radius * 0.86, tint, rgb(0xffffff));
+            }
+        }
+    }
+}
+
+/// Suggested changes for the zero-crossing, peak and slew lanes, in that order.
+/// A unique low component gets +1, a unique high gets -1. Ties have no arrow.
+pub fn directions(tone: [f32; 3]) -> [i8; 3] {
+    [1, 2, 0].map(|index| {
+        let v = tone[index];
+        let a = tone[(index + 1) % 3];
+        let b = tone[(index + 2) % 3];
+        if v < a.min(b) {
+            1
+        } else if v > a.max(b) {
+            -1
+        } else {
+            0
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rs_meter::{Meter, Transport};
+
+    fn snapshot(sweep: &Sweep, width: f32, height: f32, compact: bool) -> Vec<Quad> {
+        let mut frame = Vec::new();
+        sweep.paint(width, height, compact, |quad| frame.push(quad));
+        frame
+    }
+
+    #[test]
+    fn reflow_and_hold_reuse_measured_geometry_until_cleared() {
+        let mut meter = Meter::default();
+        let monitor = meter.monitor();
+        let mut sweep = Sweep::new(&monitor);
+        let blank = snapshot(&sweep, 320., 264., false);
+        for i in 0..16 {
+            meter.process(
+                Transport::Free,
+                (0..2200).map(|j| {
+                    let x = (j as f32 * (0.03 + i as f32 * 0.01)).sin();
+                    [x, -0.7 * x]
+                }),
+            );
+        }
+        assert!(sweep.drain());
+        let live = snapshot(&sweep, 320., 264., false);
+        assert!(live.len() > blank.len() + 100);
+        assert!(live.iter().all(|q| q.bounds.iter().all(|v| v.is_finite())));
+        let before = (sweep.sequence(), sweep.balance().score);
+        let compact = snapshot(&sweep, 8., 180., true);
+        assert_eq!(
+            compact[0].fill,
+            color(sweep.tone().expect("measured ribbon"))
+        );
+        assert_eq!(compact[0].bounds, [0., 0., 8., 180.]);
+        assert!(snapshot(&sweep, f32::NAN, 100., false).is_empty());
+        assert!(snapshot(&sweep, 100., 0., false).is_empty());
+        monitor.toggle();
+        meter.process(Transport::Free, [[1.; 2]; 2200]);
+        assert!(!sweep.drain());
+        assert_eq!(snapshot(&sweep, 320., 264., false), live);
+        assert_eq!((sweep.sequence(), sweep.balance().score), before);
+        meter.reset();
+        assert!(sweep.drain());
+        assert_eq!(snapshot(&sweep, 320., 264., false), blank);
+    }
+
+    #[test]
+    fn balance_indicators_require_a_unique_extreme() {
+        assert_eq!(directions([1.; 3]), [0; 3]);
+        assert_eq!(directions([0.2, 0.9, 0.3]), [-1, 0, 1]);
+        assert_eq!(directions([0.3, 0.3, 0.1]), [0, 1, 0]);
+    }
+}

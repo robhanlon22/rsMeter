@@ -136,7 +136,7 @@ dependencies = [
 [[package]]
 name = "airwindows-au-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
  "atomic_refcell",
  "objc2-audio-toolbox",
@@ -144,9 +144,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "airwindows-baseview"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
+dependencies = [
+ "bytemuck",
+ "calloop",
+ "dpi",
+ "keyboard-types",
+ "libloading 0.8.9",
+ "percent-encoding",
+ "raw-window-handle",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-sys 0.61.2",
+ "x11-dl",
+ "x11rb",
+ "xkbcommon-dl",
+]
+
+[[package]]
 name = "airwindows-build"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
  "tempfile",
 ]
@@ -154,7 +174,7 @@ dependencies = [
 [[package]]
 name = "airwindows-clap-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
  "clack-extensions",
  "clack-plugin",
@@ -164,8 +184,9 @@ dependencies = [
 [[package]]
 name = "airwindows-gpui"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
+ "airwindows-baseview",
  "anyhow",
  "baseview",
  "futures",
@@ -183,10 +204,11 @@ dependencies = [
 [[package]]
 name = "airwindows-host-kit"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
  "anyhow",
  "clack-extensions",
+ "clack-host",
  "libloading 0.8.9",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -198,10 +220,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "airwindows-lv2-core"
+version = "0.0.0"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
+dependencies = [
+ "lv2-sys",
+ "raw-window-handle",
+ "x11rb",
+]
+
+[[package]]
 name = "airwindows-packaging"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
+ "object",
+ "serde_json",
  "tempfile",
  "tiny-skia",
  "zip",
@@ -210,7 +244,7 @@ dependencies = [
 [[package]]
 name = "airwindows-vst3-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7#3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=c6ceb01912ccee03035b30f70271dfe65961e577#c6ceb01912ccee03035b30f70271dfe65961e577"
 dependencies = [
  "raw-window-handle",
  "vst3",
@@ -3112,6 +3146,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lv2-sys"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9dd0f9e7de3649dcec348de51cbf611ab88688b97c0ce038f8c07b996b2a8e30"
+
+[[package]]
 name = "lyon_geom"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4695,6 +4735,35 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "raw-window-handle",
  "rs-meter",
+ "rs-meter-plot",
+]
+
+[[package]]
+name = "rs-meter-lv2"
+version = "0.0.0"
+dependencies = [
+ "airwindows-lv2-core",
+ "allocation-counter",
+ "atomic_refcell",
+ "lv2-sys",
+ "rs-meter",
+ "rs-meter-editor",
+]
+
+[[package]]
+name = "rs-meter-plot"
+version = "0.0.0"
+dependencies = [
+ "rs-meter",
+]
+
+[[package]]
+name = "rs-meter-rack"
+version = "0.0.0"
+dependencies = [
+ "allocation-counter",
+ "rs-meter",
+ "rs-meter-plot",
 ]
 
 [[package]]
@@ -4706,6 +4775,7 @@ dependencies = [
  "clack-extensions",
  "clack-host",
  "libloading 0.9.1",
+ "lv2-sys",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-audio-toolbox",

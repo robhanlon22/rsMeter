@@ -24,6 +24,8 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     // SAFETY: Only load this workspace's trusted VST3. Drop every queried
     // interface before closing the module, including on error returns.
     let module = unsafe { Module::load(path) }?;
+    #[cfg(windows)]
+    airwindows_host_kit::verify_mapping(path, true)?;
     let factory = module.factory();
     let mut info = MaybeUninit::<PClassInfo>::uninit();
     // SAFETY: The trusted module is loaded and the factory and its outputs
@@ -97,15 +99,27 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
         ensure!(view.onSize(&mut rect) == kResultOk);
         ensure!(view.getSize(&mut rect) == kResultOk && rect.right == 640 && rect.bottom == 360);
         if gui {
-            let parent = crate::editor_parent()?;
+            let mut parent = crate::editor_parent()?;
             for rate in [44100., 192000.] {
                 ensure!(view.attached(parent.ptr(), crate::Window::PLATFORM) == kResultOk);
                 parent.verify_child()?;
+                #[cfg(target_os = "linux")]
+                if rate == 44100. {
+                    crate::verify_controls(&parent)?;
+                }
                 #[cfg(target_os = "linux")]
                 let before = parent.plot(crate::PLOT)?;
                 process(&component, &processor, rate, false)?;
                 #[cfg(target_os = "linux")]
                 parent.verify_update(crate::PLOT, &before)?;
+                for (width, height) in crate::RESIZES {
+                    rect.right = width.into();
+                    rect.bottom = height.into();
+                    ensure!(view.onSize(&mut rect) == kResultOk);
+                    parent.resize_and_verify(width, height)?;
+                    ensure!(view.getSize(&mut rect) == kResultOk);
+                    ensure!(rect.right == i32::from(width) && rect.bottom == i32::from(height));
+                }
                 ensure!(view.removed() == kResultOk);
                 parent.detached()?;
             }

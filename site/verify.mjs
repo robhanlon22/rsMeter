@@ -18,7 +18,12 @@ for (const link of [
 }
 
 const readme = read('README.md');
-for (const target of [guide, guide + 'start/', 'https://robhanlon22.github.io/rsMeter/' + api]) {
+for (const target of [
+  guide,
+  guide + 'start/',
+  guide + 'rack/',
+  'https://robhanlon22.github.io/rsMeter/' + api,
+]) {
   assert(readme.includes(`](${target})`), 'Missing README link ' + target);
 }
 const image = readme.split(/\r?\n/).find((line) => line.startsWith('!['));
