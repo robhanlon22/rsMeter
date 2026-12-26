@@ -14,7 +14,10 @@ const PHI: f64 = 1.618033988749894;
 const GOLD: f32 = PHI as f32;
 const BINS: usize = 14;
 
-/// Most recent bar and score values, independent of window size.
+/// Snapshot of the three bars, cursor animation, and running score.
+///
+/// The values describe one scored window, independent of the viewport.
+/// The bars use peak, slew, bass order. The plot places bass at the top.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Balance {
     /// Unscaled blue bar.
@@ -23,13 +26,15 @@ pub struct Balance {
     pub slew: f32,
     /// Unscaled green bar.
     pub bass: f32,
-    /// Half-widths of the moving peak, slew and bass bars.
+    /// Half-widths of the moving bars, in `[peak, slew, bass]` order.
     pub widths: [f32; 3],
     /// Strength of the three concurrent balance flashes.
     pub flash: f64,
-    /// Cumulative quality used to size the position marker.
+    /// Accumulated contribution divided by weighted duration, from 0 to 1.
     pub progress: f64,
-    /// Cumulative score weighted by the spread of ribbon dots.
+    /// Running, unitless score weighted by the spread of ribbon dots.
+    /// `None` until the scorer can compute a finite result. Large finite
+    /// values can be present even while the header shows a dash.
     pub score: Option<f64>,
     /// Whether progress is holding or increasing on this frame.
     pub rising: bool,
@@ -40,7 +45,8 @@ pub struct Balance {
 }
 
 impl Balance {
-    /// Meter only shows scores below 1000, truncated to an integer.
+    /// Return the integer part of a score below 1,000. Return `None` for
+    /// a missing score or a value of 1,000 or more.
     pub fn displayed_score(&self) -> Option<u16> {
         self.score.filter(|s| *s < 1000.).map(|s| s as u16)
     }
@@ -71,7 +77,12 @@ impl Bins {
     }
 }
 
-/// Display-side state. No allocation or drawing is needed to compute a score.
+/// Display-side state for one continuous sequence of stereo windows.
+///
+/// Start with [`Scorer::default`] and call [`Self::advance`] in measurement
+/// order. Start a fresh scorer when [`crate::Reader::drain`] signals a gap.
+/// The fixed 1,280-column scoring cycle is independent of the visible
+/// sweep. Scoring requires neither allocation nor a graphics context.
 #[derive(Debug, Clone)]
 pub struct Scorer {
     peaks: Bins,
@@ -108,12 +119,17 @@ impl Default for Scorer {
 }
 
 impl Scorer {
-    /// Last computed bar heights and balance score.
+    /// Read the last result without advancing the score. Before the first
+    /// frame this returns [`Balance::default`], with no score.
     pub fn balance(&self) -> Balance {
         self.balance
     }
 
-    /// Update the score and construct a complete, paint-ready column.
+    /// Consume one [`Frame`] and return the geometry for that column.
+    ///
+    /// Call once per completed window. Cache the column for repaints.
+    /// At the end of each scoring cycle the bars and numeric score hold
+    /// for one frame while the ribbon and cursor animation advance.
     pub fn advance(&mut self, frame: Frame) -> Column {
         let mut column = Column::new(frame);
         // Idle computes the color from the previous set of bin scores.

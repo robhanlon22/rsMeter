@@ -1,7 +1,39 @@
-//! The stereo analyzer and display mathematics of Chris Johnson's Airwindows Meter.
+//! Stereo measurements and scoring from Chris Johnson’s
+//! [Airwindows Meter](https://github.com/airwindows/Meter).
 //!
-//! The audio path only observes samples. All scoring, history layout and rendering
-//! can run independently of the host's real-time callback.
+//! The analyzer observes a stream of left and right sample pairs. About every
+//! 43 ms it produces a [`Frame`] with one [`Reading`] per channel. The caller
+//! owns audio output. This crate has no runtime dependencies.
+//!
+//! - For a file or a test signal, feed samples directly to [`Analyzer::push`].
+//! - For a live host, construct a [`Meter`] before playback. Pass a [`Monitor`]
+//!   to each view and [drain completed frames](Reader::drain) there.
+//! - To reproduce the display, [advance the scorer](Scorer::advance) once
+//!   per frame. Keep each resulting [`Column`] for repainting.
+//!
+//! # Measure one window
+//!
+//! Feed a constant signal with a peak amplitude of 0.25 on the left and 1.0
+//! on the right. The first window at 48 kHz ends on pair 2,048. The peak
+//! field uses the square-root scale of the original display.
+//!
+//! ```
+//! use rs_meter::{Analyzer, Precision};
+//!
+//! let mut analyzer = Analyzer::new(48_000.0, Precision::Single)?;
+//! assert_eq!(analyzer.window_samples(), 2_048);
+//! let pair = [0.25, -1.0];
+//! for _ in 1..analyzer.window_samples() {
+//!     assert!(analyzer.push(pair).is_none());
+//! }
+//! let [left, right] = analyzer.push(pair).expect("complete window");
+//! assert_eq!([left.peak, right.peak], [0.5, 1.0]);
+//! # Ok::<(), rs_meter::InvalidRate>(())
+//! ```
+//!
+//! For block processing and display replay, see [`Meter`]. The
+//! [porting notes](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md)
+//! describe the timing, score, and comparison with the original C++.
 #![forbid(unsafe_code)]
 
 mod analyzer;
@@ -12,7 +44,8 @@ pub use analyzer::{Analyzer, Frame, InvalidRate, Precision, Reading};
 pub use score::{Balance, Beam, Column, Dots, Scorer};
 pub use stream::{HISTORY, Meter, Monitor, Reader, Transport};
 
-/// Valid host rates in Hz, including fractional rates.
+/// Sample rates accepted by [`Analyzer::new`] and [`Meter::prepare`], in Hz.
+/// Both endpoints and finite fractional rates in between are valid.
 pub const SAMPLE_RATES: std::ops::RangeInclusive<f64> = 1_000.0..=1_536_000.0;
 
 /// Host-visible product name.

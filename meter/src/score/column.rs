@@ -1,16 +1,17 @@
 //! Convert one pair of readings into the original 600-unit plot coordinates.
 use crate::{Frame, Reading};
 
-/// One of the black trend lines, in units of the original 600-unit plot.
+/// Trend line in the original 600-unit vertical coordinate system.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Beam {
-    /// Y position or distance from the bottom of the lane.
+    /// Position measured down from the top for zero crossings and up
+    /// from the lane bottom for level and slew.
     pub position: f32,
     /// Short-term deviation, also used for the moving bar's half-width.
     pub width: f32,
 }
 
-/// Color and geometry for one side of the stereo pair.
+/// Color and geometry for one channel. Each lane is 200 plot units high.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Dots {
     /// Height of the peak in the center lane.
@@ -25,7 +26,7 @@ pub struct Dots {
     pub bass: f32,
     /// Weight of the zero-crossing marker.
     pub bass_size: f32,
-    /// RGB intensity of all three markers.
+    /// Shared RGB intensity of the markers before display clipping.
     pub color: [f32; 3],
     /// Height of the clipping streak for this channel.
     pub clip: f32,
@@ -73,7 +74,10 @@ impl Dots {
     }
 }
 
-/// One immutable column of the sweep.
+/// One column of display geometry produced by [`crate::Scorer::advance`].
+///
+/// A column retains the colors and marker sizes that went with its
+/// measurements. Reflow it without recomputing the score.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Column {
     /// Left and right signal markers.
@@ -88,7 +92,8 @@ pub struct Column {
     pub tone: [f32; 3],
     /// Vertical position of the dark dot in the color strip.
     pub mark: f32,
-    /// Intensity of the color strip marker.
+    /// Weight of the ribbon dot. It also controls the height and offset
+    /// of the mark. Clamp it to the display range when drawing opacity.
     pub opacity: f32,
 }
 

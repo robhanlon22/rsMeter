@@ -13,7 +13,8 @@ pub struct Sweep {
 }
 
 impl Sweep {
-    /// Replay the available history before the first paint.
+    /// Allocate space for [`HISTORY`] columns and replay retained measurements
+    /// before the first paint. Construct the sweep on the display thread.
     pub fn new(monitor: &Monitor) -> Self {
         let mut sweep = Self {
             reader: monitor.reader(),
@@ -25,12 +26,13 @@ impl Sweep {
         sweep
     }
 
-    /// Number of windows scored since the last clear or overrun.
+    /// Number of windows scored since this sweep opened or last restarted.
+    /// This count can exceed the number of columns still retained.
     pub fn sequence(&self) -> u64 {
         self.sequence
     }
 
-    /// Latest ribbon color for the compact view and scale indicators.
+    /// Latest ribbon color before display clipping, or `None` for an empty plot.
     pub fn tone(&self) -> Option<[f32; 3]> {
         self.columns.back().map(|column| column.tone)
     }
@@ -40,7 +42,9 @@ impl Sweep {
         self.scorer.balance()
     }
 
-    /// Advance the sweep on the display thread. Returns whether a repaint is needed.
+    /// Replay new measurements on the display thread. A gap or clear restarts
+    /// the plot and scorer together. Return `true` if the sweep changed.
+    /// A resize can require repainting even when this returns `false`.
     pub fn drain(&mut self) -> bool {
         let mut changed = false;
         self.reader.drain(|sample| {

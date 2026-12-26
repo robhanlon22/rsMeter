@@ -1,4 +1,4 @@
-//! The same GPUI entity is used in every host format and the standalone app.
+//! The app and desktop plug-ins use the same GPUI entity.
 use crate::Session;
 use crate::plot::{self, BLUE, FACE, INK, ORANGE};
 use gpui::{
@@ -52,7 +52,8 @@ impl MeterView {
         }
     }
 
-    /// Clear the retained display and follow transport again.
+    /// Clear completed frames and the score, then restore transport following.
+    /// The audio-side partial window survives. A WAV stays at its current position.
     pub fn reset(&mut self, cx: &mut Context<'_, Self>) {
         self.session.monitor.clear();
         self.sweep.drain();
@@ -61,7 +62,7 @@ impl MeterView {
         cx.notify();
     }
 
-    /// Toggle the meter's transport override.
+    /// Invert transport following. With a free-running source, toggle hold.
     pub fn toggle(&mut self, cx: &mut Context<'_, Self>) {
         self.session.monitor.toggle();
         self.paused = self.session.monitor.paused();

@@ -1,6 +1,31 @@
-//! Meter's retained sweep and display geometry for GPUI and Rack's NanoVG canvas.
-//! Only the display thread drains history or paints. Each column represents one
-//! measurement window and reflows on resize without advancing the score.
+//! Shared display geometry for the GPUI editor and VCV Rack’s NanoVG panel.
+//!
+//! Give each view its own [`Sweep`]. On a display update, call
+//! [`Sweep::drain`] to score new measurements. On repaint or resize, call
+//! [`Sweep::paint`] to draw the existing columns at the current dimensions.
+//! The audio callback has no drawing responsibilities.
+//!
+//! # Reuse a measurement at two sizes
+//!
+//! ```
+//! use rs_meter::{Meter, Transport};
+//! use rs_meter_plot::Sweep;
+//!
+//! let mut meter = Meter::default();
+//! let monitor = meter.monitor();
+//! let mut sweep = Sweep::new(&monitor);
+//! // One observation window at the default 44.1 kHz.
+//! meter.process(Transport::Free, std::iter::repeat_n([0.25, -0.5], 1_882));
+//! assert!(sweep.drain());
+//!
+//! for width in [640.0, 960.0] {
+//!     let mut shapes = Vec::new();
+//!     sweep.paint(width, 360.0, false, |quad| shapes.push(quad));
+//!     assert!(!shapes.is_empty());
+//!     assert_eq!(sweep.sequence(), 1);
+//! }
+//! assert!(!sweep.drain());
+//! ```
 #![forbid(unsafe_code)]
 
 mod sweep;
@@ -10,7 +35,8 @@ pub use sweep::Sweep;
 /// Empty plot color, as 24-bit RGB.
 pub const PAPER: u32 = 0x141819;
 
-/// Reference tick positions in the original 600-unit coordinate system.
+/// Scale labels paired with their vertical positions in the 600-unit plot.
+/// A tick with an empty label draws a rule only.
 pub const TICKS: &[(f32, &str)] = &[
     (29., "3.5 kHz"),
     (58., "1 kHz"),
@@ -71,8 +97,13 @@ fn alpha(mut color: [f32; 4], opacity: f32) -> [f32; 4] {
 }
 
 impl Sweep {
-    /// Emit clipped-by-the-caller geometry for one view. The compact mode
-    /// uses the latest tone as the background and omits the scale.
+    /// Emit [`Quad`]s in paint order, relative to the top left of the plot.
+    ///
+    /// Clip the shapes to the supplied width and height in the renderer.
+    /// The plot fits one column per horizontal unit up to [`HISTORY`].
+    /// Compact mode uses the latest tone as the background and omits
+    /// scale rules. No shapes are emitted for non-finite dimensions, a
+    /// width below 1, or a nonpositive height.
     pub fn paint(&self, width: f32, height: f32, compact: bool, draw: impl FnMut(Quad)) {
         let scale = height / 600.;
         if width < 1. || scale <= 0. || !width.is_finite() || !scale.is_finite() {
@@ -228,8 +259,9 @@ impl<F: FnMut(Quad)> Plot<F> {
     }
 }
 
-/// Suggested changes for the zero-crossing, peak and slew lanes, in that order.
-/// A unique low component gets +1, a unique high gets -1. Ties have no arrow.
+/// Convert an RGB ribbon tone to signs in zero-crossing, peak, and slew order.
+/// A unique minimum gets `+1`, a unique maximum gets `-1`, and any other
+/// component gets `0`. The editor uses these values beside the lane names.
 pub fn directions(tone: [f32; 3]) -> [i8; 3] {
     [1, 2, 0].map(|index| {
         let v = tone[index];

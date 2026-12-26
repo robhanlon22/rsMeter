@@ -7,7 +7,8 @@ The original [MIT license](LICENSE) applies.
 The GPUI window bridge, shared CLAP, VST3, LV2, AUv2 and AUv3 adapters,
 validation host helpers, packaging and release tools come from
 [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) at the revision
-pinned in [Cargo.toml](Cargo.toml). The window bridge carries the same
+pinned in the source tree’s [Cargo.toml](https://github.com/robhanlon22/rsMeter/blob/main/Cargo.toml).
+The window bridge carries the same
 2026 MIT notice. Build workflows and contributor tools draw on
 [rsAirwindows 0.10.0](https://github.com/robhanlon22/rsAirwindows/tree/0a172dba60d4782b2882fd92ecc871a296619fbb).
 See [DEPENDENCIES.txt](DEPENDENCIES.txt) for Rust dependency notices,
@@ -23,7 +24,11 @@ Their MIT notices follow.
 
 The Rack module uses the [VCV Rack 2 SDK](https://vcvrack.com/manual/Building),
 copyright VCV. The SDK and Rack host library are separate downloads.
-See the SDK’s LICENSE.html for the plug-in exception.
+Rack supplies the standard control graphics used in the panel. These
+Component Library graphics are © 2016–2023 VCV, licensed under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+See the [Rack 2.6.6 licenses](https://github.com/VCVRack/Rack/blob/v2.6.6/LICENSE.md)
+or the SDK’s `LICENSE.html` for the plug-in exception and terms.
 
 MIT License
 

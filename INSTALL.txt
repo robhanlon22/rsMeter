@@ -1,51 +1,93 @@
 rsMeter 0
 =========
 
-Chris Johnson created Airwindows Meter. Support his work at
-https://www.patreon.com/airwindows
+Use the standalone app to inspect a WAV or live input. Install a plug-in
+to watch a stereo track while it plays. The plug-in passes both channels
+through unchanged.
 
-From the source directory, run cargo xtask package to build the standalone
-app and desktop plug-ins in dist/. For 32-bit x86 hosts on Windows or
-Linux, run cargo xtask package --i686 to build plug-ins in dist/i686/.
-See README.md for build prerequisites and the separate Rack 2 build.
+Choose a build
+--------------
 
-Close the host and copy each complete plug-in file or bundle to the folder
-below. Choose the build that matches the host process. Keep 32-bit and
-64-bit builds in separate search paths if you use both.
+From the source folder, run cargo xtask package for the app and desktop
+plug-ins. Use the files in dist/. For the build tools and requirements,
+see https://github.com/robhanlon22/rsMeter#build
+
+For a 32-bit x86 host on Windows or Linux, use the multilib or x86 tools
+and run cargo xtask package --i686. Use the plug-ins in dist/i686/.
+
+Match the plug-in to the host process. A 64-bit host using 32-bit float
+audio still needs the 64-bit plug-in. Both builds use the same filenames.
+Keep them in separate folders and point each host at the matching folder.
+
+Install for your account
+------------------------
+
+1. Quit your audio host.
+2. Copy the whole file or bundle to its folder below. Create the folder
+   if needed. Keep any files inside a bundle together.
+3. Reopen the host and rescan. Look for rsMeter under rsAirwindows.
+   Insert it on a stereo track and start playback. Click the plot to
+   freeze the trace while the sound continues. Double-click to reset.
 
 macOS 14 or later
+
   rsMeter.app        /Applications/ or ~/Applications/
   rsMeter.component  ~/Library/Audio/Plug-Ins/Components/
   rsMeter.clap       ~/Library/Audio/Plug-Ins/CLAP/
   rsMeter.vst3       ~/Library/Audio/Plug-Ins/VST3/
 
-The app contains the AUv3 extension. Leave it inside the app and launch
-the app once for discovery. The component is the separate AUv2 build.
-Local builds use ad-hoc signatures without notarization.
+The component is AUv2. For experimental AUv3, keep the extension inside
+rsMeter.app and launch the app once so macOS can discover it. The two
+Audio Units have separate IDs. Local builds use ad hoc signatures and
+are not notarized.
 
 Windows
-  rsMeter.exe        Run from dist/
+
+  rsMeter.exe        Run directly
   rsMeter.clap       %LOCALAPPDATA%\Programs\Common\CLAP\
   rsMeter.vst3       %LOCALAPPDATA%\Programs\Common\VST3\
 
-Plug-in editors need Vulkan or Direct3D 12. A software adapter works too.
-
-If Windows reports a missing VCRUNTIME140.dll, install Microsoft's Visual
-C++ Redistributable for the build you chose. Use x86 for i686 plug-ins,
-even on 64-bit Windows, and x64 for the x86-64 app and plug-ins.
+The plug-in editor tries Vulkan first, then Direct3D 12. A software
+adapter can work. If Windows reports a missing VCRUNTIME140.dll, install
+Microsoft's Visual C++ Redistributable for the binary you built. Choose
+x86 for i686 plug-ins even on a 64-bit PC, or x64 for x86-64 builds.
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 Linux
-  rsMeter            Run from dist/
+
+  rsMeter            Run directly
   rsMeter.clap       ~/.clap/
   rsMeter.vst3       ~/.vst3/
   rsMeter.lv2        ~/.lv2/
 
-Linux editors require X11 or XWayland. Keep the .lv2 directory intact.
+Plug-in editors need X11 or XWayland. For LV2, copy the entire rsMeter.lv2
+directory, including both .ttl files and rsMeter.so. The editor needs a
+host that can embed an X11 view and provide access to the plug-in instance.
 
-Reopen the host and look for rsMeter under rsAirwindows. Rescan if needed.
-To remove a build, remove only the matching rsMeter file or bundle.
-Keep LICENSE, THIRD_PARTY.md and DEPENDENCIES.txt with distributions.
+Check the installation
+----------------------
+
+Open the app and drop a WAV onto the window. Expect a moving trace and
+then "Finished". The app has no audio output. Choose Start input to use
+the default audio input instead, and Stop to release it. The window title
+shows the build number. Pass --version to the executable to write that
+number to standard output without opening the window.
+
+If the plot looks frozen in a DAW, start playback and double-click the
+plot. A host can pause measurement when it stops past the start.
+
+If a plug-in is missing, check the scanned folder, host architecture, and
+bundle contents. Chris Johnson's original Meter has a separate plug-in ID.
+
+To uninstall, quit the host and remove only the matching rsMeter file
+or bundle. Removing the Mac app also removes its AUv3 extension.
+
+VCV Rack 2 uses a separate .vcvplugin file. For installation and a
+first patch, see https://robhanlon22.github.io/rsAirwindows/meter/rack/
+
+Chris Johnson created Airwindows Meter. Support his work at
+https://www.patreon.com/airwindows
+Keep LICENSE, THIRD_PARTY.md, and DEPENDENCIES.txt with distributions.
 
 Manual   https://robhanlon22.github.io/rsAirwindows/meter/
 Source   https://github.com/robhanlon22/rsMeter

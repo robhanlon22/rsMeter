@@ -3,7 +3,10 @@
 
 use std::fmt;
 
-/// Precision negotiated by the host.
+/// Selects the original single- or double-precision processing coefficients.
+///
+/// Both paths calculate in `f64` and publish `f32` fields. Select the path
+/// that matches the source samples, independent of the host’s pointer width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Precision {
     /// Meter's 32-bit input path.
@@ -12,17 +15,25 @@ pub enum Precision {
     Double,
 }
 
-/// Both channels from one completed observation window, left first.
+/// One completed observation window, with the left [`Reading`] first.
+/// A frame represents many stereo sample pairs.
 pub type Frame = [Reading; 2];
 
-/// A channel's nine original audio-to-editor values.
+/// One channel’s measurements at the end of a window.
+///
+/// The three maxima describe this window. The `beam_*` fields are slow
+/// followers that persist across windows. The `departure_*` fields track
+/// deviations used to draw the widths of the trend lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Reading {
-    /// Square root of the maximum absolute sample.
+    /// Square root of the maximum absolute sample. Square this field to
+    /// recover the approximate linear peak amplitude.
     pub peak: f32,
-    /// Maximum absolute first difference, scaled to the host rate.
+    /// Maximum absolute change between adjacent samples, scaled by `rate / 32000`.
+    /// The first change uses the last sample of the preceding window.
     pub slew: f32,
-    /// Longest run between sign changes in 44.1 kHz sample units.
+    /// Longest run without a polarity change, in 44.1 kHz sample units.
+    /// Exact zeros extend a run. The count restarts with each window.
     pub zero: f32,
     /// Slowly tracked slew.
     pub beam_slew: f32,
@@ -30,9 +41,9 @@ pub struct Reading {
     pub beam_level: f32,
     /// Smoothed last completed zero-crossing interval.
     pub beam_zero: f32,
-    /// Short-term difference from the slew follower.
+    /// Smoothed difference between the slew follower and instantaneous slew.
     pub departure_slew: f32,
-    /// Short-term difference between held peak and level follower.
+    /// Smoothed difference between the previous window’s held peak and the level follower.
     pub departure_level: f32,
     /// Smoothed absolute deviation in zero-crossing intervals.
     pub departure_zero: f32,
@@ -68,7 +79,7 @@ impl Timing {
     }
 }
 
-/// Host sample rate outside the supported range.
+/// The requested rate is non-finite or outside [`crate::SAMPLE_RATES`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidRate;
 
@@ -171,7 +182,10 @@ impl Channel {
     }
 }
 
-/// Stateful, allocation-free stereo analysis independent of block boundaries.
+/// Allocation-free stereo analyzer for one continuous source.
+///
+/// Keep the same analyzer across blocks. Each [`Self::push`] consumes one
+/// pair. To publish complete frames to other threads, use [`crate::Meter`].
 #[derive(Clone, Debug)]
 pub struct Analyzer {
     timing: Timing,
@@ -180,10 +194,12 @@ pub struct Analyzer {
 }
 
 impl Analyzer {
-    /// Configure the window duration and the rate-dependent beam coefficients.
+    /// Start with an empty window and zeroed followers at `rate` Hz.
+    /// [`Precision`] selects the slew and deviation coefficients.
     ///
     /// # Errors
-    /// Returns [`InvalidRate`] for non-finite or out-of-range rates.
+    /// Returns [`InvalidRate`] for rates outside [`crate::SAMPLE_RATES`],
+    /// including infinity and NaN.
     pub fn new(rate: f64, precision: Precision) -> Result<Self, InvalidRate> {
         if !crate::SAMPLE_RATES.contains(&rate) {
             return Err(InvalidRate);
@@ -195,7 +211,10 @@ impl Analyzer {
         })
     }
 
-    /// Number of stereo pairs per displayed column.
+    /// Number of stereo sample pairs in one [`Frame`].
+    ///
+    /// The window ends on the first pair past `(1881 / 44100) × rate`.
+    /// This gives 1,882 pairs at 44.1 kHz and 2,048 at 48 kHz.
     pub fn window_samples(&self) -> u32 {
         self.timing.samples
     }
@@ -206,13 +225,17 @@ impl Analyzer {
         }
     }
 
-    /// Discard a partial window and all filter memory.
+    /// Discard the partial window and filter memory. Keep the rate and precision.
     pub fn reset(&mut self) {
         self.channels = Default::default();
         self.count = 0;
     }
 
-    /// Observe a stereo sample, emitting all 18 readings together at a window boundary.
+    /// Observe `[left, right]` and return a [`Frame`] on the last pair of
+    /// each window. Return `None` while the window is incomplete.
+    ///
+    /// An amplitude of 1.0 represents full scale. The measurement path treats
+    /// non-finite samples as zero and limits finite samples to ±1,000,000.
     // Keep the sample loop in its caller. An out-of-line push has to return an
     // Option<Frame> for every pair, even between completed windows.
     #[inline(always)]

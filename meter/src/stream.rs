@@ -6,10 +6,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 // Like the original plot, retain up to 5,150 complete windows (about 220 s).
-/// Maximum retained observation windows per instance.
+/// Maximum number of completed stereo windows retained per instance.
+/// At 48 kHz this is about 220 seconds of measurements.
 pub const HISTORY: usize = 5150;
 
-/// Transport information valid for the current slice of audio.
+/// Playback state for one call to [`Meter::process`] or [`Meter::process_planar`].
+///
+/// Split the block at each host transport event. Use [`Self::Free`] if the
+/// host supplies no time or reports a stop at the start of the project.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Transport {
     /// The host supplies no useful time information. Measure continuously.
@@ -108,7 +112,45 @@ impl History {
     }
 }
 
-/// The unique writer and all audio-thread state. Construct before playback.
+/// Single audio-side writer with bounded history for independent readers.
+///
+/// [`Meter::default`] allocates [`HISTORY`] slots and starts at 44.1 kHz
+/// with [`Precision::Single`]. Call [`Self::prepare`] before processing your
+/// source. The writer never waits for an editor. Readers receive completed
+/// [`Frame`] values, so the caller can reuse the audio buffers immediately.
+///
+/// # Feed planar blocks and replay a sweep
+///
+/// Four blocks of 512 stereo pairs at 48 kHz produce one column. A real
+/// host feeds the meter in its audio callback and drains the reader on
+/// the display thread. Each view keeps its own reader and scorer.
+///
+/// ```
+/// use rs_meter::{Meter, Precision, Scorer, Transport};
+///
+/// let mut meter = Meter::default();
+/// meter.prepare(48_000.0, Precision::Single)?;
+/// let mut reader = meter.monitor().reader();
+///
+/// let left = [0.25_f32; 512];
+/// let right = [-1.0_f32; 512];
+/// for _ in 0..4 {
+///     meter.process_planar(Transport::Playing, [&left, &right]);
+/// }
+///
+/// let mut scorer = Scorer::default();
+/// let mut columns = Vec::new();
+/// reader.drain(|event| match event {
+///     Some(frame) => columns.push(scorer.advance(frame)),
+///     None => {
+///         columns.clear();
+///         scorer = Scorer::default();
+///     }
+/// });
+/// assert_eq!(columns.len(), 1);
+/// assert_eq!(columns[0].dots[0].peak, 100.0);
+/// # Ok::<(), rs_meter::InvalidRate>(())
+/// ```
 pub struct Meter {
     analyzer: Analyzer,
     history: Arc<History>,
@@ -143,7 +185,9 @@ impl Default for Meter {
 }
 
 impl Meter {
-    /// Configure before processing. Previous sample-rate data is discarded.
+    /// Start a new analyzer at `rate` Hz and discard retained measurements.
+    /// Existing monitors stay connected and keep the manual transport override.
+    /// Use [`Self::set_precision`] to change precision without clearing history.
     ///
     /// # Errors
     /// Returns [`InvalidRate`] for unsupported rates, leaving the current configuration intact.
@@ -163,18 +207,24 @@ impl Meter {
         self.analyzer.set_precision(precision);
     }
 
-    /// Reset without allocating, including when called from the audio thread.
+    /// Clear the partial window, followers, and completed frames without
+    /// allocating. Keep the configuration and manual transport override.
+    /// Use [`Monitor::clear`] for a display-only reset.
     pub fn reset(&mut self) {
         self.analyzer.reset();
         self.history.cleared.store(self.sequence, Ordering::Release);
     }
 
-    /// Obtain the shared read side for one or more editors.
+    /// Share this writer’s history and transport controls with one or more views.
     pub fn monitor(&self) -> Monitor {
         Monitor(Arc::clone(&self.history))
     }
 
-    /// Observe the common prefix of two planar channels without interleaving them.
+    /// Observe matching pairs from separate left and right slices.
+    ///
+    /// If the lengths differ, ignore the extra samples on the longer side.
+    /// Select [`Precision`] explicitly. The sample type alone does not change it.
+    /// See [`Self::process`] for transport and pass-through responsibilities.
     #[inline]
     pub fn process_planar<T: Copy + Into<f64>>(
         &mut self,
@@ -184,8 +234,12 @@ impl Meter {
         self.process(transport, left.iter().zip(right).map(|(&l, &r)| [l, r]));
     }
 
-    /// Inspect a block of stereo pairs. The caller owns pass-through, including
-    /// during a pause. Host transport and the click switch are read once per block.
+    /// Observe an iterator of `[left, right]` pairs under one transport state.
+    ///
+    /// A hold leaves the partial window intact and returns before consuming
+    /// the iterator. Keep pass-through separate from iteration so audio
+    /// continues during a hold. Transport and the manual override are
+    /// sampled once per call.
     #[inline]
     pub fn process<T: Into<f64>>(
         &mut self,
@@ -209,7 +263,10 @@ impl Meter {
     }
 }
 
-/// Shared editor-side access. Cloning the handle never clones the audio history.
+/// Editor-side access to shared history, rate, and transport controls.
+///
+/// Cloning the handle shares the same data. Open a separate [`Reader`] for
+/// each view. The last frames remain readable after the writer is dropped.
 #[derive(Clone)]
 pub struct Monitor(Arc<History>);
 
@@ -232,12 +289,13 @@ impl Monitor {
         }
     }
 
-    /// Rounded nominal sample rate, in hertz.
+    /// Nominal sample rate rounded to whole hertz for display.
+    /// The analyzer uses the original rate, including any fractional part.
     pub fn rate(&self) -> u32 {
         self.0.rate.load(Ordering::Relaxed)
     }
 
-    /// Whether measurement is currently paused.
+    /// Whether the last reported transport state and current override pause measurement.
     pub fn paused(&self) -> bool {
         self.0.stopped.load(Ordering::Relaxed) != self.inverted()
     }
@@ -247,25 +305,31 @@ impl Monitor {
         self.0.inverse.load(Ordering::Relaxed)
     }
 
-    /// Toggle the click switch. With a free-running source this toggles hold.
+    /// Invert the transport rule for all views of this meter.
+    /// A free-running or playing source pauses. A stopped source resumes.
+    /// A second toggle restores the original rule.
     pub fn toggle(&self) {
         self.0.inverse.fetch_xor(true, Ordering::Relaxed);
     }
 
-    /// Discard all completed measurements, even for editors that open later.
-    /// An in-flight window and its filter state stay on the audio thread.
+    /// Discard completed measurements for every reader, including future views.
+    /// Preserve the in-flight window, filter state, and transport override.
+    /// The desktop Reset control combines this with [`Self::follow`].
     pub fn clear(&self) {
         let end = self.0.end.load(Ordering::Acquire);
         self.0.cleared.fetch_max(end, Ordering::Release);
     }
 
-    /// Return to following playback.
+    /// Remove the manual override. A stopped playhead past the start still pauses analysis.
     pub fn follow(&self) {
         self.0.inverse.store(false, Ordering::Relaxed);
     }
 }
 
-/// Non-blocking cursor into the retained audio windows.
+/// Independent, non-blocking cursor created by [`Monitor::reader`].
+///
+/// Keep a cursor between updates. Opening a new one replays up to [`HISTORY`]
+/// windows from the oldest retained measurement.
 #[derive(Debug)]
 pub struct Reader {
     monitor: Monitor,
@@ -274,8 +338,16 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// Consume one snapshot of the backlog, oldest first. The callback receives
-    /// `None` on a host reset or overrun so that it can reset score and plot together.
+    /// Deliver pending frames in chronological order up to one snapshot of
+    /// the writer’s position. An empty, unchanged history makes no calls.
+    ///
+    /// `Some(frame)` advances the display by one window. `None` means the
+    /// history was cleared or older frames were overwritten. Reset the score
+    /// and plot together, then keep accepting frames in the same call.
+    /// See the [block example](Meter#feed-planar-blocks-and-replay-a-sweep).
+    ///
+    /// If a slot changes mid-read, this call stops. The next drain reconciles
+    /// the cursor with the retained history.
     pub fn drain(&mut self, mut accept: impl FnMut(Option<Frame>)) {
         let history = &self.monitor.0;
         let end = history.end.load(Ordering::Acquire);
