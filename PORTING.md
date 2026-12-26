@@ -6,7 +6,7 @@ advances it. That separation lets the audio callback keep measuring while
 an editor is hidden, resized, or closed.
 
 The reference is Chris Johnson’s
-[Meter 0.6.7 at `003b2b3`](https://github.com/airwindows/Meter/tree/003b2b3f14ce047c5ae286003daa1ce457524be9).
+[Meter 0.6.8 at `abb9b21`](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684).
 The port started at [`e006fcd`](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301).
 Full syncs retain Chris’s commits as merge parents. The
 [reference comparison](#compare-measurements-with-the-original) extracts
@@ -32,10 +32,10 @@ them without keeping audio buffers alive.
 
 | Original | In this port |
 | --- | --- |
-| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginProcessor.cpp) | [Analyzer](meter/src/analyzer.rs) follows both channels in the negotiated precision. |
-| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginProcessor.h) | [Meter, Monitor, and Reader](meter/src/stream.rs) handle transport, publication, and replay. |
-| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/AirwindowsUI.cpp) | [Columns](meter/src/score/column.rs), [ribbon](meter/src/score/ribbon.rs), and [scorer](meter/src/score.rs) produce the [plot geometry](plot/src/lib.rs). |
-| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginEditor.cpp) | The [GPUI view](editor/src/view.rs) owns a [sweep](plot/src/sweep.rs). The [session](editor/src/session.rs) survives the [native window](editor/src/window.rs). |
+| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/abb9b21bc19a64fbe10612266fec32a0e0507684/source/PluginProcessor.cpp) | [Analyzer](meter/src/analyzer.rs) follows both channels in the negotiated precision. |
+| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/abb9b21bc19a64fbe10612266fec32a0e0507684/source/PluginProcessor.h) | [Meter, Monitor, and Reader](meter/src/stream.rs) handle transport, publication, and replay. |
+| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/abb9b21bc19a64fbe10612266fec32a0e0507684/source/AirwindowsUI.cpp) | [Columns](meter/src/score/column.rs), [ribbon](meter/src/score/ribbon.rs), and [scorer](meter/src/score.rs) produce the [plot geometry](plot/src/lib.rs). |
+| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/abb9b21bc19a64fbe10612266fec32a0e0507684/source/PluginEditor.cpp) | The [GPUI view](editor/src/view.rs) owns a [sweep](plot/src/sweep.rs). The [session](editor/src/session.rs) survives the [native window](editor/src/window.rs). |
 
 The [standalone app](app/src/standalone.rs) owns its event loop. A DAW
 owns the parent window and event loop for an embedded editor.
@@ -90,11 +90,16 @@ influence and rewards a wider spread of dots across the ribbon.
 
 1. The widths of the three trend lines determine how much a window can
    contribute. A greater difference between the bars reduces that amount.
-   The old cap based on squared volume is gone.
+   The old cap based on squared volume is gone. Meter 0.6.8 also removes
+   the cap on the cumulative contribution relative to duration.
 2. Both original duration counters start at 32 and advance by
-   `0.5 + 0.5 × smoothed volume`. Rust stores one counter. The displayed
-   score uses the previous duration for the fraction of rising windows.
-   The marker color uses the updated fraction.
+   `0.5 + 0.5 × smoothed volume`. Rust stores one counter. Meter 0.6.8
+   follows decreases in the contribution/duration ratio immediately but
+   limits increases per window to `0.00618033988749894 × volume²`.
+   Equal or increasing limited values count as rising windows. Both the
+   score and marker color use the updated fraction of rising windows and
+   the unrestricted contribution/duration ratio. The marker radius uses
+   that unrestricted ratio as well.
 3. Each ribbon row from 1 through 19 starts with weight one. Add the old
    dots up to and including the cursor, then the new dot. Divide the sum
    of row weights by the heaviest row. A more even spread increases this
@@ -112,8 +117,10 @@ size. Resizing changes the visible history only.
 
 Dot intensity sets both the offset and the height of the ribbon mark.
 The rising cursor pulse uses `(64 + animation) × 0.618`. The header
-shows the integer part of scores below 1,000. An undefined or larger score
-appears as a dash. The separate moving score marker appears at 40 or below.
+shows the integer part of scores below 1,000. Meter 0.6.8 floors finite
+scores at 1.45 (displayed as 1) to keep the marker below the top ribbon.
+An undefined or larger score appears as a dash. The separate moving score
+marker appears at 40 or below.
 
 ### Ribbon cursor
 
@@ -309,7 +316,7 @@ includes silence, impulses, DC, clipping, and asymmetric stereo channels.
 | --- | --- |
 | Window boundary | Exactly one frame at the expected sample count |
 | 18 analyzer values | Identical `f32` bits for both channels |
-| 36 display values, including the cursor spread and 19 stripe opacities | Equality or absolute error at most `0.00002 × max(1, abs(expected))` for finite values |
+| 38 display values, including the raw and rise-limited ratios, marker factor, cursor spread and 19 stripe opacities | Equality or absolute error at most `0.00002 × max(1, abs(expected))` for finite values |
 
 Each precision runs at 44.1, 48, 88.2, 96, 132.3, 176.4, and 192 kHz.
 At 48 kHz the test processes 1,344 windows through a fade into silence
@@ -317,7 +324,9 @@ and the first ribbon wrap. At the original 248 checkpoints, all 4,464
 analyzer values match 0.1.0 bit for bit. Progress and score changed at
 234 of those checkpoints in the 0.2.0 sync. The Meter 0.6.7 sync added
 20 cursor fields. All 322 rows retained their previous measurements
-and 16 display values.
+and 16 display values. The Meter 0.6.8 sync changes scoring and rising
+indication without changing the analyzer. The fixture separately checks
+the unrestricted progress, rise-limited progress and marker factor.
 
 On macOS and Linux, `cargo xtask test` runs the Rust assertions against
 both the checked-in CSV and a fresh `target/meter-upstream.csv`. Windows

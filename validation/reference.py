@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REV = "003b2b3f14ce047c5ae286003daa1ce457524be9"
+REV = "abb9b21bc19a64fbe10612266fec32a0e0507684"
 
 
 def read(name):
@@ -97,7 +97,7 @@ struct PluginProcessor {
 };
 struct Display {
     void repaint() {}
-    float markerAnimation = 0;
+    float markerAnimation = 0, markerFactor = 0;
 """
         + between(ui, "static constexpr int dataPoints", "\n};")
         + r"""
@@ -120,6 +120,8 @@ struct Display {
         + f"""
         // The cursor radius uses the animation value before this paint's update.
         markerAnimation = animateUp;
+        {between(paint, "float scoreFactor = ", ";")};
+        markerFactor = scoreFactor;
         if (indicateUp) {between(paint, "animateUp = ", ";")};
         {between(paint, "else animateUp = ", ";")};
         """
@@ -170,7 +172,8 @@ void run(int hz) {
                             double(meter.peakBarWidth), double(meter.slewBarWidth), double(meter.bassBarWidth),
                             meter.storeR, meter.storeG, meter.storeB, meter.wideFlash, meter.scoreNub,
                             meter.numberScore, double(meter.backP[slot]), double(meter.backK[slot]),
-                            double(meter.markerAnimation), double(meter.indicateUp)}) printf(",%.12g", x);
+                            double(meter.markerAnimation), double(meter.indicateUp),
+                            meter.cumulativePlus / meter.durationPlus, double(meter.markerFactor)}) printf(",%.12g", x);
             printf(",%.9g", meter.totalDotWeight / meter.highestDotWeight);
             for (int row = 1; row < meter.totalBar; ++row) printf(",%.9g", meter.cursorRows[row]);
             puts("");
@@ -179,7 +182,7 @@ void run(int hz) {
     }
 }
 int main() {
-    printf("hz,bits,window,period,peakL,peakR,slewL,slewR,zeroL,zeroR,beamSlewL,beamSlewR,beamLevelL,beamLevelR,beamZeroL,beamZeroR,depSlewL,depSlewR,depLevelL,depLevelR,depZeroL,depZeroR,peakBar,slewBar,bassBar,peakWidth,slewWidth,bassWidth,red,green,blue,flash,nub,score,mark,opacity,animation,rising,spread");
+    printf("hz,bits,window,period,peakL,peakR,slewL,slewR,zeroL,zeroR,beamSlewL,beamSlewR,beamLevelL,beamLevelR,beamZeroL,beamZeroR,depSlewL,depSlewR,depLevelL,depLevelR,depZeroL,depZeroR,peakBar,slewBar,bassBar,peakWidth,slewWidth,bassWidth,red,green,blue,flash,nub,score,mark,opacity,animation,rising,progress,factor,spread");
     for (int row = 1; row < Display::totalBar; ++row) printf(",row%d", row);
     puts("");
     for (int hz : {44100,48000,88200,96000,132300,176400,192000}) {

@@ -1,4 +1,4 @@
-//! A black-box comparison with Meter 0.6.7. See validation/reference.py.
+//! A black-box comparison with Meter 0.6.8. See validation/reference.py.
 use rs_meter::{Analyzer, Frame, Precision, Scorer};
 
 #[path = "../../validation/stimulus.rs"]
@@ -20,7 +20,7 @@ fn matches_upstream_audio_windows_and_display() {
 fn compare(csv: &str) {
     let mut rows = csv.lines();
     let names: Vec<_> = rows.next().expect("CSV header").split(',').collect();
-    assert_eq!(names.len(), 58);
+    assert_eq!(names.len(), 60);
     let mut checked = 0;
     for hz in [44100, 48000, 88200, 96000, 132300, 176400, 192000] {
         for (bits, precision) in [(32, Precision::Single), (64, Precision::Double)] {
@@ -91,12 +91,14 @@ fn compare(csv: &str) {
                     f64::from(g),
                     f64::from(b),
                     balance.flash,
-                    balance.progress,
+                    balance.rise_progress,
                     balance.score.unwrap_or(f64::INFINITY),
                     f64::from(column.mark),
                     f64::from(column.opacity),
                     f64::from(balance.animation),
                     f64::from(balance.rising),
+                    balance.progress,
+                    f64::from(balance.factor),
                     f64::from(cursor.spread),
                 ];
                 let display = values.into_iter().chain(cursor.opacity.map(f64::from));

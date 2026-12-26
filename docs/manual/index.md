@@ -42,7 +42,9 @@ evenly across the rows.
 
 The meter flashes when the three moving bars line up. Close alignment
 and an even spread of ribbon dots both tend to lower the score. Quiet
-parts of a fade carry extra weight.
+parts of a fade carry extra weight. The score favors sustained builds:
+increases in the running balance ratio are tracked gradually, while
+decreases are tracked immediately. The displayed score cannot go below 1.
 
 The score accumulates over time and has no loudness units. A dash means
 the score is undefined or at least 1,000. To compare two mixes, use the

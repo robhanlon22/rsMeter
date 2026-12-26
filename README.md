@@ -79,6 +79,8 @@ The striped cursor on the top ribbon shows where the dark dots cluster.
 Darker stripes mark rows with more weight. As the dots spread more evenly,
 the cursor widens. An even spread and alignment of the three flashing bars
 tend to lower the [score](https://robhanlon22.github.io/rsAirwindows/meter/#score).
+The score also rewards sustained builds, limiting how quickly rising
+progress tracks increases in the underlying measurement.
 
 The score has no loudness units. A dash means it’s undefined or at least
 1,000. To compare mixes, use the same version, reset before each pass,
