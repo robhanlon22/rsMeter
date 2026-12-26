@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 #[derive(Debug)]
 pub struct Sweep {
     reader: Reader,
-    scorer: Scorer,
+    pub(super) scorer: Scorer,
     pub(super) columns: VecDeque<Column>,
     pub(super) sequence: u64,
 }

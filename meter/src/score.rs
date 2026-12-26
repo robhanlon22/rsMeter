@@ -7,6 +7,7 @@ mod ribbon;
 use crate::Frame;
 pub use column::{Beam, Column, Dots};
 use ribbon::Ribbon;
+pub use ribbon::RibbonCursor;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 // Meter mixes single and double precision throughout the score calculation.
@@ -123,6 +124,12 @@ impl Scorer {
     /// frame this returns [`Balance::default`], with no score.
     pub fn balance(&self) -> Balance {
         self.balance
+    }
+
+    /// Read the width and stripe data for the current ribbon cursor.
+    /// Call once per repaint, independently of the measurement rate.
+    pub fn ribbon_cursor(&self) -> RibbonCursor {
+        self.ribbon.snapshot()
     }
 
     /// Consume one [`Frame`] and return the geometry for that column.

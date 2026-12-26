@@ -41,7 +41,7 @@ mod score;
 mod stream;
 
 pub use analyzer::{Analyzer, Frame, InvalidRate, Precision, Reading};
-pub use score::{Balance, Beam, Column, Dots, Scorer};
+pub use score::{Balance, Beam, Column, Dots, RibbonCursor, Scorer};
 pub use stream::{HISTORY, Meter, Monitor, Reader, Transport};
 
 /// Sample rates accepted by [`Analyzer::new`] and [`Meter::prepare`], in Hz.

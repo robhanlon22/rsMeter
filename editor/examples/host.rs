@@ -20,7 +20,6 @@ fn main() -> anyhow::Result<()> {
 
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
     let mut meter = Meter::default();
-    // Exercise the double-precision path with the f64 reference stimulus.
     // At window 813 the score is visible in both full and compact views.
     meter.set_precision(Precision::Double);
     let session = Session::new(meter.monitor());
@@ -70,11 +69,18 @@ fn main() -> anyhow::Result<()> {
     ensure!(editor.show());
     run(0.2);
     let mut seed = 12345_u32;
+    // Round the test signal's square edges so the example shows the slew
+    // dots inside their lane. The reference comparison uses the raw signal.
+    let mut smooth = [0.; 2];
     meter.process(
         Transport::Free,
         (0..1882 * 813).map(|n| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            stimulus::samples(seed, n, n / 1882, n % 1882)
+            let input = stimulus::samples(seed, n, n / 1882, n % 1882);
+            for (y, x) in smooth.iter_mut().zip(input) {
+                *y += 0.04 * (x - *y);
+            }
+            smooth
         }),
     );
     capture("host")?;

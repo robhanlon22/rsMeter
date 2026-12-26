@@ -6,9 +6,9 @@ advances it. That separation lets the audio callback keep measuring while
 an editor is hidden, resized, or closed.
 
 The reference is Chris Johnson’s
-[Meter 0.6.5 at `103a757`](https://github.com/airwindows/Meter/tree/103a75799695c387063ec824160b259453574854).
+[Meter 0.6.7 at `003b2b3`](https://github.com/airwindows/Meter/tree/003b2b3f14ce047c5ae286003daa1ce457524be9).
 The port started at [`e006fcd`](https://github.com/airwindows/Meter/tree/e006fcdf31dd1e871102eca171b399094a48d301).
-The 0.2.0 sync retained Chris’s next commit as a merge parent. The
+Full syncs retain Chris’s commits as merge parents. The
 [reference comparison](#compare-measurements-with-the-original) extracts
 C++ from Git. Building and running rsMeter requires no JUCE checkout or
 original Meter binary.
@@ -32,10 +32,10 @@ them without keeping audio buffers alive.
 
 | Original | In this port |
 | --- | --- |
-| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.cpp) | [Analyzer](meter/src/analyzer.rs) follows both channels in the negotiated precision. |
-| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.h) | [Meter, Monitor, and Reader](meter/src/stream.rs) handle transport, publication, and replay. |
-| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [Columns](meter/src/score/column.rs), [ribbon](meter/src/score/ribbon.rs), and [scorer](meter/src/score.rs) produce the [plot geometry](plot/src/lib.rs). |
-| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | The [GPUI view](editor/src/view.rs) owns a [sweep](plot/src/sweep.rs). The [session](editor/src/session.rs) survives the [native window](editor/src/window.rs). |
+| [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginProcessor.cpp) | [Analyzer](meter/src/analyzer.rs) follows both channels in the negotiated precision. |
+| [PluginProcessor.h](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginProcessor.h) | [Meter, Monitor, and Reader](meter/src/stream.rs) handle transport, publication, and replay. |
+| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/AirwindowsUI.cpp) | [Columns](meter/src/score/column.rs), [ribbon](meter/src/score/ribbon.rs), and [scorer](meter/src/score.rs) produce the [plot geometry](plot/src/lib.rs). |
+| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/003b2b3f14ce047c5ae286003daa1ce457524be9/source/PluginEditor.cpp) | The [GPUI view](editor/src/view.rs) owns a [sweep](plot/src/sweep.rs). The [session](editor/src/session.rs) survives the [native window](editor/src/window.rs). |
 
 The [standalone app](app/src/standalone.rs) owns its event loop. A DAW
 owns the parent window and event loop for an embedded editor.
@@ -111,9 +111,23 @@ continue. The port keeps this 1,280-column scoring cycle at every editor
 size. Resizing changes the visible history only.
 
 Dot intensity sets both the offset and the height of the ribbon mark.
-The rising cursor pulse now uses `(64 + animation) × 0.618`. The header
+The rising cursor pulse uses `(64 + animation) × 0.618`. The header
 shows the integer part of scores below 1,000. An undefined or larger score
 appears as a dash. The separate moving score marker appears at 40 or below.
+
+### Ribbon cursor
+
+Meter 0.6.7 draws a small histogram at the leading edge of the ribbon.
+[`Scorer::ribbon_cursor`](meter/src/score.rs) reads the same row weights
+that already determine the score. The cursor width is the square of the
+score divisor, capped at 2.39 times the ribbon height. Rows 1 through 19
+use black stripes with opacity `sin(row weight / heaviest weight)`.
+
+Timing matters after the first sweep. The stripes use each row’s weight
+after counting the tail, but the denominator and width come from the
+earlier scoring step. At wrap, those two values hold while the rows keep
+accumulating. Resizing changes the width cap without scoring again.
+After reset the untouched part of the ribbon is white.
 
 ## Real-time behavior and intentional differences
 
@@ -168,9 +182,10 @@ analyzer and mirror a single channel.
 - The original right bass marker used the left peak in its height.
   The Rust plot uses the right peak for both dimensions. Each column
   retains its own geometry and colors. A peak above 197 plot units
-  starts a red streak at the bottom of the Peak lane. Slew above 194
-  plot units draws a stroke at the lower edge of the Slew lane, even
-  when the dot size is zero.
+  starts a red streak at the bottom of the Peak lane. The peak dots
+  and rectified level line appear only above one plot unit. Slew dots
+  keep their measured height, even above the 200-unit lane boundary.
+  These drawing rules leave the score and measurements unchanged.
 - The graphite interface replaces JUCE controls, XML skins, and global
   size preferences. An editor starts at 1,280 × 720 host units and
   accepts 160 × 80 through 5,150 × 2,880. Below 310 wide or 250 high,
@@ -294,13 +309,15 @@ includes silence, impulses, DC, clipping, and asymmetric stereo channels.
 | --- | --- |
 | Window boundary | Exactly one frame at the expected sample count |
 | 18 analyzer values | Identical `f32` bits for both channels |
-| 16 display values | Equality or absolute error at most `0.00002 × max(1, abs(expected))` for finite values |
+| 36 display values, including the cursor spread and 19 stripe opacities | Equality or absolute error at most `0.00002 × max(1, abs(expected))` for finite values |
 
 Each precision runs at 44.1, 48, 88.2, 96, 132.3, 176.4, and 192 kHz.
 At 48 kHz the test processes 1,344 windows through a fade into silence
 and the first ribbon wrap. At the original 248 checkpoints, all 4,464
 analyzer values match 0.1.0 bit for bit. Progress and score changed at
-234 of those checkpoints in the 0.2.0 sync.
+234 of those checkpoints in the 0.2.0 sync. The Meter 0.6.7 sync added
+20 cursor fields. All 322 rows retained their previous measurements
+and 16 display values.
 
 On macOS and Linux, `cargo xtask test` runs the Rust assertions against
 both the checked-in CSV and a fresh `target/meter-upstream.csv`. Windows
@@ -358,7 +375,9 @@ cargo run --locked -p rs-meter-auv3 --example auv3_host
 
 The [editor host](editor/examples/host.rs) clicks the controls and plot,
 hides, resizes, and reopens the window. Append `--` followed by an existing
-directory to capture that window.
+directory to capture that window. The example smooths the square edges
+of the test signal so all three traces fit their lanes. The reference
+comparison uses the original samples.
 
 The [AUv3 host](auv3/examples/auv3_host.rs) opens the editor before creating
 the unit, resizes it, and checks for leftover views after close and reopen.

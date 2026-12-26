@@ -1,4 +1,4 @@
-//! A black-box comparison with Meter 0.6.5. See validation/reference.py.
+//! A black-box comparison with Meter 0.6.7. See validation/reference.py.
 use rs_meter::{Analyzer, Frame, Precision, Scorer};
 
 #[path = "../../validation/stimulus.rs"]
@@ -20,7 +20,7 @@ fn matches_upstream_audio_windows_and_display() {
 fn compare(csv: &str) {
     let mut rows = csv.lines();
     let names: Vec<_> = rows.next().expect("CSV header").split(',').collect();
-    assert_eq!(names.len(), 38);
+    assert_eq!(names.len(), 58);
     let mut checked = 0;
     for hz in [44100, 48000, 88200, 96000, 132300, 176400, 192000] {
         for (bits, precision) in [(32, Precision::Single), (64, Precision::Double)] {
@@ -77,6 +77,7 @@ fn compare(csv: &str) {
                     );
                 }
                 let balance = scorer.balance();
+                let cursor = scorer.ribbon_cursor();
                 let [r, g, b] = column.tone;
                 let [peak_width, slew_width, bass_width] = balance.widths;
                 let values = [
@@ -96,8 +97,11 @@ fn compare(csv: &str) {
                     f64::from(column.opacity),
                     f64::from(balance.animation),
                     f64::from(balance.rising),
+                    f64::from(cursor.spread),
                 ];
-                for (i, actual) in values.into_iter().enumerate() {
+                let display = values.into_iter().chain(cursor.opacity.map(f64::from));
+                assert_eq!(values.len() + cursor.opacity.len(), names.len() - 22);
+                for (i, actual) in display.enumerate() {
                     let expected = row[22 + i];
                     let tolerance = 0.00002 * expected.abs().max(1.0);
                     assert!(
