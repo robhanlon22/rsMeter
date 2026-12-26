@@ -156,8 +156,24 @@ fn main() -> Result<()> {
             "expected {NAME} {BUILD}, got {version:?}"
         );
     }
-    clap::check(&native("clap"), gui)?;
-    vst::check(&native("vst3"), gui)?;
+    // A Windows DAW can unload either editor DLL and load another in the
+    // same process. A new process per format would hide stale callbacks.
+    let clap = native("clap");
+    let vst3 = native("vst3");
+    let cycles = if cfg!(windows) && gui { 4 } else { 1 };
+    for _ in 0..cycles {
+        clap::check(&clap, gui)?;
+        vst::check(&vst3, gui)?;
+        #[cfg(windows)]
+        for path in [&clap, &vst3] {
+            let name = path.file_name().context("missing plug-in filename")?;
+            ensure!(
+                libloading::os::windows::Library::open_already_loaded(name).is_err(),
+                "{} is still loaded",
+                path.display()
+            );
+        }
+    }
     #[cfg(target_os = "linux")]
     lv2::check(&root.join(format!("{NAME}.lv2")), gui)?;
     #[cfg(target_os = "macos")]

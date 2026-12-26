@@ -232,6 +232,8 @@ independently and links no rsMeter product code. It uses
 `airwindows-host-kit` for native windows, module loading and Mac bundle
 checks, including all five property lists and the AUv3 extension.
 Omit `--gui` for a headless audio and state check.
+On Windows the GUI check loads CLAP followed by VST3 four times in one
+process. It checks that both libraries unload after each pair.
 On Linux use `xvfb-run -a -s "-noreset -screen 0 1280x800x24"` before the command
 for a virtual X11 display. The X11 tests check visible pixels and updates
 after processing as well as attachment, resize and reopening.
@@ -248,7 +250,9 @@ plug-ins. Both 32-bit CI jobs also compare measurements and score with
 the recorded C++ windows, including single and double precision.
 The [Rack SDK host](validation/rack.cpp) exercises the packaged module,
 polyphony, CV and bypass. The [panel check](validation/rack_display.cpp)
-renders measured data and compares pixels in each lane. See the
+renders measured data to a NanoVG framebuffer and compares pixels in each
+lane. It uses Apple's software OpenGL renderer on macOS and a hidden
+GLFW window on Linux. See the
 [Rack prerequisites](CONTRIBUTING.md#vcv-rack-2).
 
 On macOS, AUv2 registration is local to the validation process. Even the

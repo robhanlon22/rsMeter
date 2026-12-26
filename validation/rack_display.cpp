@@ -6,20 +6,42 @@
 #include "../rack/src/bridge.cpp"
 #include <cassert>
 #include <stb_image_write.h>
+#ifdef __APPLE__
+#include <OpenGL/CGLRenderers.h>
+#include <OpenGL/OpenGL.h>
+#endif
 
 int main(int argc, char **argv)
 {
     assert(argc == 3);
+    constexpr int W = Width * 2, H = 380 * 2;
+#ifdef __APPLE__
+    // Hosted Macs can lack a window-backed OpenGL context. Use Apple's
+    // software renderer and the same Rack framebuffer on both platforms.
+    CGLPixelFormatAttribute attributes[] = {kCGLPFARendererID,
+                                            CGLPixelFormatAttribute(kCGLRendererGenericFloatID),
+                                            CGLPixelFormatAttribute(0)};
+    CGLPixelFormatObj format = nullptr;
+    GLint count = 0;
+    assert(CGLChoosePixelFormat(attributes, &format, &count) == kCGLNoError && count);
+    CGLContextObj context = nullptr;
+    assert(CGLCreateContext(format, nullptr, &context) == kCGLNoError);
+    CGLReleasePixelFormat(format);
+    assert(CGLSetCurrentContext(context) == kCGLNoError);
+#else
     assert(glfwInit());
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    glfwWindowHint(GLFW_STENCIL_BITS, 8);
-    constexpr int W = Width * 2, H = 380 * 2;
     auto win = glfwCreateWindow(W, H, "rsMeter panel", nullptr, nullptr);
     assert(win);
     glfwMakeContextCurrent(win);
+#endif
     assert(glewInit() == GLEW_OK);
     auto vg = nvgCreateGL2(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
     assert(vg);
+    auto surface = nvgluCreateFramebuffer(vg, W, H, 0);
+    assert(surface);
+    nvgluBindFramebuffer(surface);
+    std::printf("OpenGL panel renderer: %s\n", glGetString(GL_RENDERER));
     int font = nvgCreateFont(vg, "panel", argv[1]);
     assert(font >= 0);
     Meter m;
@@ -93,9 +115,16 @@ int main(int argc, char **argv)
     m.params[Channel].setValue(1);
     step();
     assert(update().count == blank.count);
+    nvgluBindFramebuffer(nullptr);
+    nvgluDeleteFramebuffer(surface);
     nvgDeleteGL2(vg);
+#ifdef __APPLE__
+    CGLSetCurrentContext(nullptr);
+    CGLReleaseContext(context);
+#else
     glfwDestroyWindow(win);
     glfwTerminate();
+#endif
     std::printf("NanoVG: %zu live primitives, score %d, three lanes, hold, trigger and channel "
                 "change passed\n",
                 live.count, live.score);
