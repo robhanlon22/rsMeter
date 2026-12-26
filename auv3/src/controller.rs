@@ -1,5 +1,6 @@
 //! The host may request the view before or after it creates the audio unit.
-use crate::{fail, unit};
+use crate::unit;
+use airwindows_auv3_core::fail;
 use atomic_refcell::AtomicRefCell;
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,

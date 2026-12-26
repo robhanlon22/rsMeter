@@ -1,13 +1,13 @@
-//! Safe AUv3 resource lifecycle. Native callbacks and their pointer contracts
-//! are private to the block and host modules.
-mod block;
+//! Meter resource lifecycle. The shared AUv3 block validates and transfers
+//! both planes, even when the host bypasses analysis.
 mod host;
 
+use airwindows_auv3_core::{Buffers, Internal, RenderBlock};
 use atomic_refcell::AtomicRefCell;
-pub(super) use block::Internal;
-use block2::{DynBlock, RcBlock};
+use block2::DynBlock;
 pub(super) use host::Host;
-use rs_meter::{Meter, Precision};
+use objc2_audio_toolbox as au;
+use rs_meter::{Meter, Precision, Transport};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering::Relaxed},
@@ -15,7 +15,7 @@ use std::sync::{
 
 struct Engine {
     meter: Meter,
-    storage: Option<[Vec<f32>; 2]>,
+    storage: Option<Buffers>,
     host: Option<Host>,
 }
 
@@ -26,7 +26,7 @@ struct Shared {
 
 pub(super) struct Render {
     shared: Arc<Shared>,
-    block: RcBlock<Internal>,
+    block: RenderBlock,
 }
 
 #[forbid(unsafe_code)]
@@ -40,12 +40,32 @@ impl Render {
             }),
             bypass: AtomicBool::default(),
         });
-        let block = block::make(Arc::clone(&shared));
+        let state = Arc::clone(&shared);
+        let block = RenderBlock::new(move |request| {
+            let mut engine = state
+                .engine
+                .try_borrow_mut()
+                .map_err(|_| au::kAudioUnitErr_CannotDoInCurrentContext)?;
+            let Engine {
+                meter,
+                storage,
+                host,
+            } = &mut *engine;
+            let buffers = storage.as_mut().ok_or(au::kAudioUnitErr_Uninitialized)?;
+            let transport = (!state.bypass.load(Relaxed))
+                .then(|| host.as_mut().map_or(Transport::Free, Host::state));
+            request.process(buffers, |[left, right], _| {
+                if let Some(transport) = transport {
+                    meter.process_planar(transport, [left, right]);
+                }
+                Ok(())
+            })
+        });
         Self { shared, block }
     }
 
     pub(super) fn block(&self) -> *mut DynBlock<Internal> {
-        RcBlock::as_ptr(&self.block)
+        self.block.as_ptr()
     }
 
     pub(super) fn bypass(&self) -> bool {
@@ -59,14 +79,14 @@ impl Render {
         let Ok(mut engine) = self.shared.engine.try_borrow_mut() else {
             return false;
         };
-        if !(1..=1_048_576).contains(&max) {
+        let Some(buffers) = Buffers::new(max, 2, 2) else {
             return false;
-        }
+        };
         if engine.meter.prepare(rate, Precision::Single).is_err() {
             return false;
         }
         engine.host = host;
-        engine.storage = Some(std::array::from_fn(|_| vec![0.; max as usize]));
+        engine.storage = Some(buffers);
         true
     }
 
@@ -83,3 +103,10 @@ impl Render {
         }
     }
 }
+
+#[cfg(test)]
+#[expect(
+    unsafe_code,
+    reason = "Exercise the AUv3 block with test host callbacks"
+)]
+mod tests;

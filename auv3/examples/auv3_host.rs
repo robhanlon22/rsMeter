@@ -6,20 +6,29 @@ mod input;
 #[cfg(target_os = "macos")]
 #[expect(unsafe_code, reason = "Host the AUv3 controller in AppKit")]
 fn main() -> anyhow::Result<()> {
+    use airwindows_host_kit::Window;
     use anyhow::{Context, ensure};
-    use objc2::{MainThreadMarker, MainThreadOnly, msg_send, rc::Retained};
-    use objc2_app_kit::{NSApplication, NSBackingStoreType, NSWindow, NSWindowStyleMask};
+    use objc2::{MainThreadMarker, msg_send, rc::Retained};
+    use objc2_app_kit::NSApplication;
     use objc2_audio_toolbox::{AUAudioUnitFactory, AudioComponentDescription};
     use objc2_core_audio_kit::AUViewController;
-    use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
-    use objc2_quartz_core::CALayer;
+    use objc2_foundation::NSSize;
 
-    let main = MainThreadMarker::new().context("main thread")?;
-    let app = NSApplication::sharedApplication(main);
-    app.finishLaunching();
+    let window = if std::env::args().any(|arg| arg == "--headless") {
+        let main = MainThreadMarker::new().context("main thread")?;
+        NSApplication::sharedApplication(main).finishLaunching();
+        None
+    } else {
+        Some(Window::new(640, 360)?)
+    };
     let class = rs_meter_auv3::register();
     // SAFETY: Principal class inherits AUViewController, and new returns a retained instance.
     let controller: Retained<AUViewController> = unsafe { msg_send![class, new] };
+    // A host can request the view before the unit and reopen it after processing.
+    if let Some(window) = &window {
+        window.set_controller(Some(&controller));
+        window.verify(&controller.view())?;
+    }
     let desc = AudioComponentDescription {
         componentType: u32::from_be_bytes(*b"aufx"),
         componentSubType: u32::from_be_bytes(
@@ -61,59 +70,33 @@ fn main() -> anyhow::Result<()> {
         let factory = unit.factoryPresets().context("missing factory preset")?;
         ensure!(factory.count() == 1 && factory.objectAtIndex(0).number() == current.number());
     }
-    if std::env::args().any(|arg| arg == "--headless") {
-        for &rate in input::RATES {
-            check(&unit, rate)?;
-        }
+    for &rate in input::RATES {
+        check(&unit, rate)?;
+    }
+    let Some(window) = window else {
         println!("AUv3 factory, format and render checks passed.");
         return Ok(());
-    }
-    // SAFETY: The NSWindow is retained until the controller is released.
-    let window = unsafe {
-        let w = NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(main),
-            NSRect::new(NSPoint::ZERO, NSSize::new(640., 360.)),
-            NSWindowStyleMask::Borderless,
-            NSBackingStoreType::Buffered,
-            false,
-        );
-        w.setReleasedWhenClosed(false);
-        w
     };
-    window.setContentViewController(Some(&controller));
-    window.center();
-    window.orderFrontRegardless();
-    let run =
-        || NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.2));
-    run();
     let view = controller.view();
-    let surface = view
-        .subviews()
-        .firstObject()
-        .context("missing AUv3 editor")?;
-    ensure!(CALayer::frame(&*surface.layer().context("missing Metal layer")?) == surface.bounds());
     // AppKit constrains the window to the controller's preferred size.
     // A window-only request can leave both views at the old dimensions.
     let requested = NSSize::new(480., 315.);
     controller.setPreferredContentSize(requested);
-    window.setContentSize(requested);
-    run();
+    window.resize(requested.width, requested.height);
+    window.verify(&view)?;
     ensure!(
         view.bounds().size == requested,
         "requested {requested:?}, received {:?}",
         view.bounds().size
     );
-    ensure!(surface.frame() == view.bounds(), "AUv3 view did not resize");
-    ensure!(CALayer::frame(&*surface.layer().context("missing Metal layer")?) == surface.bounds());
-
-    for &rate in input::RATES {
-        check(&unit, rate)?;
-    }
-    run();
-    window.setContentViewController(None);
-    window.close();
+    window.set_controller(None);
+    ensure!(view.subviews().is_empty(), "orphaned AUv3 editor");
+    window.set_controller(Some(&controller));
+    window.verify(&view)?;
+    window.set_controller(None);
+    ensure!(view.subviews().is_empty(), "orphaned AUv3 editor on reopen");
     println!(
-        "AUv3 controller, editor, resize and public render block passed at {} rates (planar f32).",
+        "AUv3 controller, editor, resize, reopen and public render block passed at {} rates (planar f32).",
         input::RATES.len()
     );
     Ok(())
