@@ -1,9 +1,10 @@
 # rsMeter
 
-rsMeter shows how a stereo signal reaches its peaks. Two drum hits can peak
-at the same level yet have very different attacks. Find each hit in **Peak**,
-then look straight down at **Slew** to see how sharply the signal changed.
-The **Zero cross** lane above them helps you follow the bass underneath.
+rsMeter plots **peak, slew, and zero crossings** on one timeline. Two drum
+hits can peak at the same level yet have very different attacks. Find each
+hit in **Peak**, then look straight down at **Slew** to see how sharply the
+signal changed. The **Zero cross** lane above them helps you follow the
+bass underneath.
 
 Inspect a WAV or live input in the standalone app, insert the plug-in on
 a stereo track, or patch the meter into VCV Rack 2. The DAW plug-ins pass
@@ -22,15 +23,15 @@ This is an experimental, independent Rust port of Chris Johnson’s
 
 ## Build
 
-For a numbered build, download **`rsMeter-N.tar.gz`** from the
-[latest release](https://github.com/robhanlon22/rsMeter/releases/latest)
-and extract it. `N` is the release number. Git checkouts and GitHub’s
-automatic source archives report build `0`.
+Download `rsMeter-N.tar.gz` from the
+[latest source release](https://github.com/robhanlon22/rsMeter/releases/latest)
+and extract it, or clone the repository. `N` is the build number.
+A Git checkout or GitHub’s automatic source archive reports build `0`.
 
 Install [rustup](https://rustup.rs/) and the tools for your platform.
 [The toolchain file](rust-toolchain.toml) selects Rust 1.101.0.
 
-- **macOS 14 or later** — Xcode Command Line Tools.
+- **macOS 14 or later** — [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/).
 - **Windows** — Visual Studio Build Tools with **Desktop development with C++**
   and the Windows SDK.
 - **Linux** — a C++ compiler and the [Linux build dependencies](CONTRIBUTING.md#linux-build-dependencies).
@@ -82,14 +83,14 @@ and play the same passage for the same duration.
 ## Install a plug-in
 
 Run `cargo xtask package` to build the app and all desktop plug-ins for
-your platform. To build just one, append its name from the table.
+your platform. To build just one, see the [build commands](CONTRIBUTING.md#build-a-format).
 [INSTALL.txt](INSTALL.txt) lists the files to copy and where they go.
 
-| Platform | Desktop build choices |
+| Platform | Desktop plug-ins |
 | --- | --- |
-| macOS | `clap`, `vst3`, `au` (AUv2), `app` (includes experimental AUv3) |
-| Windows | `clap`, `vst3` |
-| Linux | `clap`, `vst3`, `lv2` |
+| macOS 14 or later | CLAP, VST3, AUv2, and experimental AUv3 |
+| Windows | CLAP and VST3 |
+| Linux | CLAP, VST3, and LV2 |
 
 For a **32-bit x86 host** on Windows or Linux, use the
 [i686 build](CONTRIBUTING.md#32-bit-hosts). Match the host process even
@@ -109,18 +110,25 @@ the display and follow playback again.
 
 The [analyzer](meter/) has no runtime dependencies. The app and desktop
 plug-ins share a [GPUI](https://gpui.rs) editor. Rack draws the same sweep
-with NanoVG. See the [porting notes](PORTING.md) for measurement timing,
-real-time constraints, and comparisons with the original C++. The
+with NanoVG.
+
+The desktop editor uses the same window code as [rsAirwindows](https://github.com/robhanlon22/rsAirwindows),
+which offers each effect separately, and [rsAirwindows Consolidated](https://github.com/robhanlon22/rsAirwindowsConsolidated),
+which brings them together in one plug-in.
+
+See the [porting notes](PORTING.md) for measurement timing, real-time
+constraints, and comparisons with the original C++. The
 [contributor guide](CONTRIBUTING.md) covers tests and native host checks.
 
 ## Credits
 
 Chris Johnson designed Meter and its scoring system.
+
 [Airwindows](https://www.airwindows.com/) ·
 [YouTube](https://www.youtube.com/user/airwindows) ·
 [Bluesky](https://bsky.app/profile/airwindows.com) ·
 [GitHub](https://github.com/airwindows) ·
 [Bandcamp](https://airwindows.bandcamp.com/)
 
-[MIT license](LICENSE) · [Code and credits](THIRD_PARTY.md) ·
+[MIT license](LICENSE) · [Credits](THIRD_PARTY.md) ·
 [Dependency notices](DEPENDENCIES.txt)

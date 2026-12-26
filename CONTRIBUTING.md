@@ -67,11 +67,11 @@ graphics, and input. You can build without a running display server.
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential pkg-config libasound2-dev \
-  libfontconfig1-dev libx11-xcb-dev libxcb-xkb-dev libxkbcommon-x11-dev \
-  libxcb-cursor-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-render0-dev \
-  libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev libxkbfile-dev \
-  libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev \
+sudo apt-get install --no-install-recommends build-essential pkg-config \
+  libasound2-dev libfontconfig1-dev libx11-xcb-dev libxcb-xkb-dev \
+  libxkbcommon-x11-dev libxcb-cursor-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+  libxcb-render0-dev libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev \
+  libxkbfile-dev libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev \
   libudev-dev libssl-dev fonts-dejavu-core
 ```
 
@@ -79,9 +79,27 @@ For the Linux host checks with a virtual X11 display, software rendering,
 and LV2 tools, add these packages.
 
 ```sh
-sudo apt-get install xvfb xauth mesa-vulkan-drivers libgl1-mesa-dri \
-  lilv-utils lv2-dev sordi
+sudo apt-get install --no-install-recommends xvfb xauth mesa-vulkan-drivers \
+  libgl1-mesa-dri lilv-utils lv2-dev sordi
 ```
+
+## Build a format
+
+Run `cargo xtask package` for the app and all desktop plug-ins on your
+platform. To build a subset, pass one or more format names. Copy the
+complete files or bundles listed in [INSTALL.txt](INSTALL.txt).
+
+| Command | Output in `dist/` |
+| --- | --- |
+| `cargo xtask package app` | Standalone app, including the experimental AUv3 extension on macOS |
+| `cargo xtask package clap vst3` | `rsMeter.clap` and `rsMeter.vst3` |
+| `cargo xtask package au` | `rsMeter.component` for AUv2 on macOS |
+| `cargo xtask package lv2` | `rsMeter.lv2/` with the X11 editor on Linux |
+
+[32-bit hosts](#32-bit-hosts) and [VCV Rack 2](#vcv-rack-2) have separate
+builds. If Cargo reports an unknown `xtask` command, make sure you’re in
+the source directory and kept the hidden [.cargo/config.toml](.cargo/config.toml)
+file when extracting or copying it.
 
 ## Test the packaged plug-ins
 
@@ -123,20 +141,24 @@ pointer and clicks **Hold**, **Reset**, the plot, and **Resume**.
 Use an x86-64 machine that can run 32-bit programs. Choose the toolchain
 for the host operating system.
 
-- **Windows** — Install the x86 MSVC build tools and run
-  `rustup target add i686-pc-windows-msvc`.
-- **Ubuntu 24.04** — Run `rustup target add i686-unknown-linux-gnu`.
-  Enable i386 packages and install the multilib linker and 32-bit
-  display libraries.
+On **Windows**, install the x86 MSVC tools and add the Rust target.
 
 ```sh
+rustup target add i686-pc-windows-msvc
+```
+
+On **x86-64 Ubuntu 24.04**, enable i386 packages and install the multilib
+linker and 32-bit display libraries alongside the native tools above.
+
+```sh
+rustup target add i686-unknown-linux-gnu
 sudo dpkg --add-architecture i386
 sudo apt-get update
-sudo apt-get install gcc-multilib libx11-xcb1:i386 libxkbcommon-x11-0:i386 \
-  libxcb-cursor0:i386 libxcb-shape0:i386 libxcb-xfixes0:i386 \
-  libxcb-randr0:i386 libxcb-xinput0:i386 libxkbfile1:i386 \
-  libfontconfig1:i386 libegl1:i386 libegl-mesa0:i386 libgl1:i386 \
-  libgl1-mesa-dri:i386 libgles2:i386
+sudo apt-get install --no-install-recommends gcc-multilib \
+  libx11-xcb1:i386 libxkbcommon-x11-0:i386 libxcb-cursor0:i386 \
+  libxcb-shape0:i386 libxcb-xfixes0:i386 libxcb-randr0:i386 \
+  libxcb-xinput0:i386 libxkbfile1:i386 libfontconfig1:i386 libegl1:i386 \
+  libegl-mesa0:i386 libgl1:i386 libgl1-mesa-dri:i386 libgles2:i386
 ```
 
 On either platform, build and test with the same target.
@@ -149,7 +171,8 @@ cargo xtask verify --i686 --gui
 Look for `x86 (32-bit host)` in the validation output. The process loads
 CLAP and VST3 from `dist/i686/`, plus LV2 on Linux. VST3 uses
 `Contents/x86-win/` or `Contents/i686-linux/`. The app is a separate
-64-bit build. For headless testing omit `--gui`. For LV2 metadata, use
+64-bit build. Add `--debug` to both commands for `dist/debug/i686/`.
+For headless testing omit `--gui`. For LV2 metadata, use
 `dist/i686/rsMeter.lv2/*.ttl` and add `--i686` to the Linux verification
 command.
 

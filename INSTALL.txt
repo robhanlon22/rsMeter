@@ -8,18 +8,16 @@ through unchanged.
 Choose a build
 --------------
 
-If you built rsMeter locally, use the files in dist/. If you have source
-only, see the build tools and instructions at
-https://github.com/robhanlon22/rsMeter#build
-
 From the source folder, run cargo xtask package for the app and desktop
-plug-ins. For a 32-bit x86 host on Windows or Linux, use the multilib or
-x86 tools and run cargo xtask package --i686. That build puts only the
-plug-ins in dist/i686/.
+plug-ins. Use the files in dist/. For the build tools and requirements,
+see https://github.com/robhanlon22/rsMeter#build
+
+For a 32-bit x86 host on Windows or Linux, use the multilib or x86 tools
+and run cargo xtask package --i686. Use the plug-ins in dist/i686/.
 
 Match the plug-in to the host process. A 64-bit host using 32-bit float
-audio still needs the 64-bit plug-in. If you use both builds, keep them
-in separate folders and point each host at the matching folder.
+audio still needs the 64-bit plug-in. Both builds use the same filenames.
+Keep them in separate folders and point each host at the matching folder.
 
 Install for your account
 ------------------------
@@ -49,10 +47,10 @@ Windows
   rsMeter.clap       %LOCALAPPDATA%\Programs\Common\CLAP\
   rsMeter.vst3       %LOCALAPPDATA%\Programs\Common\VST3\
 
-Plug-in editors need Vulkan or Direct3D 12. A software adapter can work.
-If Windows reports a missing VCRUNTIME140.dll, install Microsoft's Visual
-C++ Redistributable for the binary you built. Choose x86 for i686 plug-ins
-even on a 64-bit PC, or x64 for x86-64 builds.
+The plug-in editor tries Vulkan first, then Direct3D 12. A software
+adapter can work. If Windows reports a missing VCRUNTIME140.dll, install
+Microsoft's Visual C++ Redistributable for the binary you built. Choose
+x86 for i686 plug-ins even on a 64-bit PC, or x64 for x86-64 builds.
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 Linux
@@ -84,8 +82,8 @@ bundle contents. Chris Johnson's original Meter has a separate plug-in ID.
 To uninstall, quit the host and remove only the matching rsMeter file
 or bundle. Removing the Mac app also removes its AUv3 extension.
 
-VCV Rack 2 uses a separate package and install location.
-https://robhanlon22.github.io/rsAirwindows/meter/rack/
+VCV Rack 2 uses a separate .vcvplugin file. For installation and a
+first patch, see https://robhanlon22.github.io/rsAirwindows/meter/rack/
 
 Chris Johnson created Airwindows Meter. Support his work at
 https://www.patreon.com/airwindows
