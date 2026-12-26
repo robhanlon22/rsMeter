@@ -203,12 +203,16 @@ Inspect `rack/build/display.png`. To check the controls in Rack, try the
 
 ## Sync with Airwindows
 
-Use the [Meter sync skill](.agents/skills/airwindows-meter-sync/SKILL.md)
-to compare two upstream revisions. Record changes to the analyzer, score,
-display, and adapters in the [porting notes](PORTING.md). For a behavior
-change, add a regression test, update the [changelog](CHANGELOG.md), and
-coordinate the [Meter guide](https://robhanlon22.github.io/rsAirwindows/meter/)
-with [rsAirwindows](https://github.com/robhanlon22/rsAirwindows).
+The [Meter sync skill](.agents/skills/airwindows-meter-sync/SKILL.md) checks
+both Chris Johnson’s [Meter](https://github.com/airwindows/Meter) and the
+shared [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) crates.
+You can update either independently. A shared crate update leaves the
+C++ reference and recorded measurements unchanged.
+
+Record changes to the analyzer, score, display, and adapters in the
+[porting notes](PORTING.md). For a behavior change, add a regression test,
+update the [changelog](CHANGELOG.md), and coordinate changes to the
+[Meter guide](https://robhanlon22.github.io/rsAirwindows/meter/) with rsAirwindows.
 
 ## Documentation and shared crates
 
