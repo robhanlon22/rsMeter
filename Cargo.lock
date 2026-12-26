@@ -4706,6 +4706,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rs-meter-rack"
+version = "0.0.0"
+dependencies = [
+ "allocation-counter",
+ "rs-meter",
+ "rs-meter-plot",
+]
+
+[[package]]
 name = "rs-meter-validation"
 version = "0.0.0"
 dependencies = [

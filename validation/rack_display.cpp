@@ -1,0 +1,102 @@
+// Exercise the actual engine, history, panel paint and NanoVG output using
+// the SDK. Rack adds its stock knob, jack and button widgets over this layer.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include "../rack/src/bridge.cpp"
+#include <cassert>
+#include <stb_image_write.h>
+
+int main(int argc, char **argv)
+{
+    assert(argc == 3);
+    assert(glfwInit());
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_STENCIL_BITS, 8);
+    constexpr int W = Width * 2, H = 380 * 2;
+    auto win = glfwCreateWindow(W, H, "rsMeter panel", nullptr, nullptr);
+    assert(win);
+    glfwMakeContextCurrent(win);
+    assert(glewInit() == GLEW_OK);
+    auto vg = nvgCreateGL2(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
+    assert(vg);
+    int font = nvgCreateFont(vg, "panel", argv[1]);
+    assert(font >= 0);
+    Meter m;
+    m.inputs[Left].channels = m.inputs[Right].channels = 16;
+    m.inputs[Gate].channels = m.inputs[Trig].channels = 1;
+    m.params[Channel].setValue(16);
+    int64_t sample = 0;
+    auto step = [&]() { m.process({44100.f, 1.f / 44100, sample++}); };
+    auto update = [&]() { return rsm_frame(m.handles.screen, PlotWidth, Height); };
+    auto render = [&](const Frame &frame) {
+        glViewport(0, 0, W, H);
+        glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        nvgBeginFrame(vg, Width, 380, 2);
+        panel(vg, font, frame, m.channel.load());
+        nvgEndFrame(vg);
+        std::vector<unsigned char> data(W * H * 4);
+        glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, data.data());
+        assert(glGetError() == GL_NO_ERROR);
+        return data;
+    };
+    step();
+    auto blank = update();
+    assert(blank.changed && blank.score == -1 && blank.count > 20);
+    auto empty = render(blank);
+    // Only the selected last voice has audio. The other fifteen stay silent.
+    uint32_t seed = 1;
+    for (int w = 0; w < 813; ++w)
+    {
+        float level = (1 + w * 7 % 31) / 32.f;
+        for (int i = 0; i < 1882; ++i)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            float l = (sample / (2 + w % 191)) % 2 ? level : -level;
+            float r = (sample / (3 + w % 107)) % 2 ? level * .5f : -level * .5f;
+            m.inputs[Left].setVoltage(5 * (l + ((seed >> 16) / 32768.f - 1) * .125f), 15);
+            m.inputs[Right].setVoltage(5 * (r + ((seed & 65535) / 32768.f - 1) * .25f), 15);
+            step();
+        }
+    }
+    auto live = update();
+    assert(live.changed && !live.held && live.count > 1000 && live.rate == 44100);
+    assert(live.score >= 0 && live.score < 1000);
+    auto pixels = render(live);
+    // Require visible changes in each lane independently, below the ribbon.
+    for (int lane = 0; lane < 3; ++lane)
+    {
+        int changed = 0;
+        for (int y = 0; y < 150; ++y)
+            for (int x = 2 * Rail; x < 2 * (Rail + PlotWidth); ++x)
+            {
+                int row = H - 1 - int(2 * (Top + lane * Height / 3)) - 24 - y;
+                int idx = 4 * (row * W + x);
+                changed += std::abs(int(pixels[idx]) - int(empty[idx])) > 15;
+            }
+        assert(changed > 1000);
+    }
+    assert(stbi_write_png(argv[2], W, H, 4, pixels.data() + W * (H - 1) * 4, -W * 4));
+    m.inputs[Gate].setVoltage(5);
+    for (int i = 0; i < 10000; ++i)
+        step();
+    auto frozen = update();
+    assert(frozen.held && !frozen.changed && frozen.score == live.score);
+    m.inputs[Trig].setVoltage(5);
+    step();
+    auto cleared = update();
+    assert(cleared.changed && cleared.held && cleared.count == blank.count && cleared.score == -1);
+    m.inputs[Gate].setVoltage(0);
+    for (int i = 0; i < 4000; ++i)
+        step();
+    assert(update().count > blank.count);
+    m.params[Channel].setValue(1);
+    step();
+    assert(update().count == blank.count);
+    nvgDeleteGL2(vg);
+    glfwDestroyWindow(win);
+    glfwTerminate();
+    std::printf("NanoVG: %zu live primitives, score %d, three lanes, hold, trigger and channel "
+                "change passed\n",
+                live.count, live.score);
+}
