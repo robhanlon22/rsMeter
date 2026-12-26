@@ -25,3 +25,7 @@ objc2-foundation = { workspace = true, features = ["objc2-core-foundation"] }
 objc2-audio-toolbox.workspace = true
 objc2-core-foundation.workspace = true
 objc2-core-audio-types.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.9"
+lv2-sys.workspace = true

@@ -1,5 +1,5 @@
 [workspace]
-members = ["meter", "plot", "editor", "app", "clap", "vst3", "rack", "au", "auv3", "xtask", "validation"]
+members = ["meter", "plot", "editor", "app", "clap", "vst3", "lv2", "rack", "au", "auv3", "xtask", "validation"]
 resolver = "3"
 
 [workspace.package]
@@ -11,13 +11,14 @@ license = "MIT"
 repository = "https://github.com/robhanlon22/rsMeter"
 
 [workspace.dependencies]
-airwindows-au-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-build = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-clap-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-host-kit = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-packaging = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
-airwindows-vst3-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "3640dbe0fb2d6bd034cf4fe7f1a3cb56424c16f7" }
+airwindows-au-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-build = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-clap-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-gpui = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-host-kit = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-lv2-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-packaging = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
+airwindows-vst3-core = { git = "https://github.com/robhanlon22/rsAirwindows", rev = "7541418b07915a561e956e594d2a47df3f6a1c5a" }
 rs-meter = { path = "meter" }
 rs-meter-editor = { path = "editor" }
 rs-meter-plot = { path = "plot" }
@@ -30,6 +31,7 @@ clack-extensions = { version = "0.2", features = [
     "audio-ports", "gui", "latency", "raw-window-handle_06", "state", "track-info",
 ] }
 vst3 = "0.3"
+lv2-sys = "2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "NSView", "NSResponder", "NSWindow", "objc2-quartz-core",

@@ -1,0 +1,30 @@
+[package]
+name = "rs-meter-lv2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "lv2_manifest"
+path = "src/manifest.rs"
+
+[dependencies]
+rs-meter.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+airwindows-lv2-core = { workspace = true, features = ["ui"] }
+rs-meter-editor.workspace = true
+atomic_refcell.workspace = true
+lv2-sys.workspace = true
+
+[dev-dependencies]
+allocation-counter.workspace = true
