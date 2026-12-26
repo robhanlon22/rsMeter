@@ -136,7 +136,7 @@ dependencies = [
 [[package]]
 name = "airwindows-au-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "atomic_refcell",
  "objc2-audio-toolbox",
@@ -146,7 +146,7 @@ dependencies = [
 [[package]]
 name = "airwindows-auv3-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -159,7 +159,7 @@ dependencies = [
 [[package]]
 name = "airwindows-baseview"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "bytemuck",
  "calloop",
@@ -179,7 +179,7 @@ dependencies = [
 [[package]]
 name = "airwindows-build"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "tempfile",
 ]
@@ -187,7 +187,7 @@ dependencies = [
 [[package]]
 name = "airwindows-clap-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "clack-extensions",
  "clack-plugin",
@@ -197,7 +197,7 @@ dependencies = [
 [[package]]
 name = "airwindows-gpui"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "airwindows-baseview",
  "anyhow",
@@ -217,7 +217,7 @@ dependencies = [
 [[package]]
 name = "airwindows-host-kit"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "anyhow",
  "clack-extensions",
@@ -235,7 +235,7 @@ dependencies = [
 [[package]]
 name = "airwindows-lv2-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "lv2-sys",
  "raw-window-handle",
@@ -245,7 +245,7 @@ dependencies = [
 [[package]]
 name = "airwindows-packaging"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "object",
  "serde_json",
@@ -257,7 +257,7 @@ dependencies = [
 [[package]]
 name = "airwindows-vst3-core"
 version = "0.0.0"
-source = "git+https://github.com/robhanlon22/rsAirwindows?rev=901bc7efbc01bd8a2acf59b6b29ee702d19e8a53#901bc7efbc01bd8a2acf59b6b29ee702d19e8a53"
+source = "git+https://github.com/robhanlon22/rsAirwindows?rev=17b94013d5a72c5db0291caa01a5c6410389c33f#17b94013d5a72c5db0291caa01a5c6410389c33f"
 dependencies = [
  "raw-window-handle",
  "vst3",
