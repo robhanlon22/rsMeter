@@ -5,6 +5,15 @@ For a numbered build, use the `rsMeter-N.tar.gz` source file on the
 [build locally](README.md#build). The earlier 0.x entries use the version
 numbers from those checkouts.
 
+## Unreleased
+
+- Port [Meter 0.6.8](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684):
+  limit increases in rising progress, remove the contribution cap, and
+  calculate the score using the current window. The minimum displayed
+  score is 1. Compare mixes with the same build.
+- Stereo measurements, audio pass-through, and plug-in identities remain
+  unchanged.
+
 ## [v122](https://github.com/robhanlon22/rsMeter/releases/tag/v122) — 2026-12-26
 
 - The [Meter 0.6.7](https://github.com/airwindows/Meter/tree/003b2b3f14ce047c5ae286003daa1ce457524be9)

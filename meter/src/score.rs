@@ -31,8 +31,10 @@ pub struct Balance {
     pub widths: [f32; 3],
     /// Strength of the three concurrent balance flashes.
     pub flash: f64,
-    /// Accumulated contribution divided by weighted duration, from 0 to 1.
+    /// Accumulated contribution divided by weighted duration.
     pub progress: f64,
+    /// Rise-limited progress used to decide whether energy is building.
+    pub rise_progress: f64,
     /// Running, unitless score weighted by the spread of ribbon dots.
     /// `None` until the scorer can compute a finite result. Large finite
     /// values can be present even while the header shows a dash.
@@ -232,24 +234,28 @@ impl Scorer {
     ) {
         let spread = self.ribbon.advance(column);
         let duration = self.volume * 0.5 + 0.5;
-        let previous_duration = self.duration;
         self.duration += duration;
-        self.total = (self.total + amount).min(self.duration);
+        self.total += amount;
         let progress = self.total / self.duration;
-        let progress_weight = progress.powf(PHI);
-        let factor = |fraction: f64| (progress_weight * fraction.powf(PHI)).powf(PHI);
-        // Meter displays the score before updating the rising-frame fraction.
-        let strength = factor(self.upward / previous_duration);
-        let score = if strength > 0. {
-            let value = (6.18033988749894 / strength) / spread;
-            value.is_finite().then_some(value)
+        // Take drops at once, but limit increases in proportion to squared
+        // smoothed volume. The score itself uses the unrestricted ratio.
+        let previous = self.balance.rise_progress;
+        let rise_progress = if progress < previous {
+            progress
         } else {
-            None
+            previous + (progress - previous).min(self.volume * self.volume * 0.00618033988749894)
         };
-        let rising = progress >= self.balance.progress;
+        let rising = rise_progress >= previous;
         if rising {
             self.upward += 1.;
         }
+        let factor = (progress.powf(PHI) * (self.upward / self.duration).powf(PHI)).powf(PHI);
+        let score = if factor > 0. {
+            let value = (6.18033988749894 / factor) / spread;
+            value.is_finite().then_some(value.max(1.45))
+        } else {
+            None
+        };
         self.balance = Balance {
             peak,
             slew,
@@ -257,10 +263,11 @@ impl Scorer {
             widths: [column.level.width, column.slew.width, column.zero.width],
             flash,
             progress,
+            rise_progress,
             rising,
             score,
             animation: self.animate(rising),
-            factor: factor(self.upward / self.duration) as f32,
+            factor: factor as f32,
         };
     }
 
@@ -296,6 +303,43 @@ mod tests {
             scorer.advance(Frame::default());
             assert_eq!(scorer.slews.0[3], GOLD - 0.1618034);
         }
+    }
+
+    #[test]
+    fn rising_counter_uses_current_window_and_saturates_score_at_one_point_four_five() {
+        let mut scorer = Scorer {
+            volume: 1.,
+            ..Scorer::default()
+        };
+        let column = Column::new(Frame::default());
+        // The upstream no longer caps the cumulative contribution at duration.
+        scorer.accumulate(&column, [0.; 3], 66., 0.);
+        let balance = scorer.balance();
+        assert_eq!(balance.progress, 2.);
+        assert_eq!(balance.rise_progress, 0.00618033988749894);
+        let strength = (2_f64.powf(PHI) * (1_f64 / 33.).powf(PHI)).powf(PHI);
+        let expected = 6.18033988749894 / strength / 19.;
+        assert!((balance.score.expect("first score") - expected).abs() < 1e-10);
+        for _ in 0..64 {
+            scorer.accumulate(&column, [0.; 3], 100., 0.);
+        }
+        assert_eq!(scorer.balance().score, Some(1.45));
+        assert_eq!(scorer.balance().displayed_score(), Some(1));
+    }
+
+    #[test]
+    fn rise_progress_falls_immediately_when_contribution_drops() {
+        let mut scorer = Scorer {
+            volume: 1.,
+            ..Scorer::default()
+        };
+        let column = Column::new(Frame::default());
+        scorer.accumulate(&column, [0.; 3], 0.1, 0.);
+        assert_eq!(scorer.balance().rise_progress, 0.1 / 33.);
+        assert!(scorer.balance().rising);
+        scorer.accumulate(&column, [0.; 3], 0., 0.);
+        assert_eq!(scorer.balance().rise_progress, 0.1 / 34.);
+        assert!(!scorer.balance().rising);
     }
 
     #[test]

@@ -136,7 +136,11 @@ impl Sweep {
         if last.is_some() {
             plot.ribbon_cursor(x, self.scorer.ribbon_cursor());
         }
-        plot.rule(20., 0x808687, if compact { 1. } else { 2. });
+        plot.rule(
+            if compact { 20. } else { 21. },
+            0x808687,
+            if compact { 1. } else { 2. },
+        );
         if let Some(column) = last {
             plot.cursor(x, column, self.balance());
         }
@@ -372,6 +376,20 @@ mod tests {
                 assert_eq!(stripe.bounds, [x, (i + 1) as f32 * 0.5, w, 0.5]);
                 assert_eq!(stripe.fill, [0., 0., 0., cursor.opacity[i]]);
             }
+        }
+    }
+
+    #[test]
+    fn ribbon_border_preserves_the_extra_pixel_in_full_view() {
+        let meter = Meter::default();
+        let sweep = Sweep::new(&meter.monitor());
+        for (compact, y, thickness) in [(false, 21., 2.), (true, 20., 1.)] {
+            let shapes = snapshot(&sweep, 320., 600., compact);
+            assert!(
+                shapes
+                    .iter()
+                    .any(|q| { q.bounds == [0., y, 320., thickness] && q.fill == rgb(0x808687) })
+            );
         }
     }
 
