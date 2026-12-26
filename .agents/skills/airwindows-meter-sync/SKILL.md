@@ -1,48 +1,150 @@
 ---
 name: airwindows-meter-sync
-description: Audit or port changes from Chris Johnson’s airwindows/Meter to rsMeter. Use for full upstream syncs, selected backports and comparisons of Meter revisions.
+description: Sync rsMeter with Chris Johnson’s airwindows/Meter and the shared Rust crates from robhanlon22/rsAirwindows. Use for full syncs, read-only audits, selected Meter backports, or rsAirwindows dependency updates.
 ---
 
-# Sync Airwindows Meter
+# Sync rsMeter
 
-Use the [Rust port workflow](https://github.com/morganlinton/BeautifulRust/blob/355776404b0a115df476401f86e3cbe2bc9cd15d/skills/rust-port/SKILL.md). Characterize observable behavior first, then port it and compare identical inputs. Run commands from the rsMeter root. The upstream is [airwindows/Meter](https://github.com/airwindows/Meter). The pinned rsAirwindows crates supply native window and plug-in infrastructure, validation helpers, packaging and release tooling. The analyzer and score live in rsMeter.
+By default, “sync rsMeter” checks both sources. Honor requests for just one
+source, a revision range, or a selected backport. Run commands from the
+rsMeter root with Python 3.11 or later.
 
-## Inventory
+| Source | Baseline in rsMeter | What to update |
+| --- | --- | --- |
+| [airwindows/Meter](https://github.com/airwindows/Meter) | `REV` in [validation/reference.py](../../../validation/reference.py) | Analyzer, score, display, and C++ reference |
+| [robhanlon22/rsAirwindows](https://github.com/robhanlon22/rsAirwindows) | Git revisions in [Cargo.toml](../../../Cargo.toml) and [Cargo.lock](../../../Cargo.lock) | Shared crates and their callers in rsMeter |
 
-Use the user’s range when given. Otherwise read the last full source revision from `REV` in [validation/reference.py](../../../validation/reference.py) and cross-check the links in [PORTING.md](../../../PORTING.md). Compare **two upstream revisions**. Diffing against the rewritten Rust tree would show the entire port.
+Compare each baseline with a commit from **the same repository**. Capture
+the requested candidates before editing. If one source is current, continue
+with the other. For a read-only audit, report each range, affected callers,
+and suggested tests, then stop. Skip commits and releases for a no-op.
 
-For a latest-upstream request, capture the candidate before another fetch changes `FETCH_HEAD`. The helper also works offline with local commits.
+For changes, start a clean branch from rsMeter’s latest `origin/main` and
+recheck the applicable baselines. When both sources advance, preserve
+Meter history first, then commit the port and dependency changes separately.
+
+## Compare Meter
+
+Cross-check `REV` against the source links in [PORTING.md](../../../PORTING.md).
+For the latest Meter, capture `FETCH_HEAD` immediately. The inventory also
+works offline with two local commits.
 
 ```sh
-base=$(sed -n 's/^REV = "\([a-f0-9]*\)"$/\1/p' validation/reference.py)
+meter_base=$(sed -n 's/^REV = "\([a-f0-9]*\)"$/\1/p' validation/reference.py)
 git fetch --no-tags https://github.com/airwindows/Meter.git HEAD &&
-candidate=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
-python3 -B .agents/skills/airwindows-meter-sync/scripts/upstream_delta.py "$base" "$candidate"
-git log --oneline "$base..$candidate"
-git diff --no-renames "$base" "$candidate" -- source tests VERSION CMakeLists.txt
+meter_head=$(git rev-parse --verify 'FETCH_HEAD^{commit}') &&
+python3 -B .agents/skills/airwindows-meter-sync/scripts/upstream_delta.py "$meter_base" "$meter_head"
+git log --oneline "$meter_base..$meter_head"
+git diff --no-renames "$meter_base" "$meter_head" -- source tests VERSION CMakeLists.txt
 ```
 
-Inspect all paths in the inventory, including renames, additions, packaging, headers and documentation. A project version change alone says little about measurement behavior. Check for divergent history or a baseline missing from the fork’s ancestry. For a read-only audit report the two SHAs, changes, affected Rust code and suggested coverage, then stop. If there is no delta, check for outstanding port work and skip release work.
+Inspect all inventoried paths, including additions, removals, renames,
+headers, packaging, licenses, and docs. Check that the baseline belongs to
+rsMeter’s history and that the candidate descends from it. Investigate a
+divergent history or a missing baseline before advancing either pin.
 
-## Preserve history for full syncs
+## Compare rsAirwindows
 
-Start a clean, dedicated branch from the fork’s latest `origin/main`. Recheck the baseline. Confirm the candidate descends from it. Review the source delta before merging. If the candidate is already an ancestor of the branch, skip a duplicate merge and identify any remaining port work.
+[Check the pin](scripts/suite_pin.py) before changing it. The helper reads
+every shared workspace dependency and checks the requested and resolved
+commits in the lockfile, including transitive crates such as
+`airwindows-baseview`. Investigate any split or stale pins first.
 
-For a full sync, preserve Chris’s commits with `git merge --no-ff --no-commit -s ours "$candidate"` on the clean branch. This records the original ancestry while retaining the Rust tree. Inspect the index and parents, then commit the merge. Check that `HEAD^2` is the captured candidate. Carry over applicable license and documentation updates in the follow-up commit. Keep JUCE, CMake, original binaries and submodules out of the product.
+Use a temporary bare clone for public `main`. Remove it when finished, even
+on failure. For an offline comparison, set `suite` to an existing repository
+and resolve the two commits there. Leave existing checkouts untouched.
 
-For a **partial backport**, inspect only the requested changes, record the source SHAs and any remaining delta, and leave the full-sync pin and history merge alone. A selected change can require its own test vector or correction. Keep the full reference reproducible.
+```sh
+suite_base=$(python3 -B .agents/skills/airwindows-meter-sync/scripts/suite_pin.py) &&
+suite=$(mktemp -d) &&
+git clone --bare --single-branch --branch main --no-tags --filter=tree:0 \
+  https://github.com/robhanlon22/rsAirwindows.git "$suite" &&
+suite_head=$(git -C "$suite" rev-parse --verify 'refs/heads/main^{commit}') &&
+git -C "$suite" merge-base --is-ancestor "$suite_base" "$suite_head" &&
+git -C "$suite" log --oneline "$suite_base..$suite_head"
+```
 
-## Map and test each difference
+Inspect the shared crates, workspace dependencies, and Meter guide at both
+commits. Follow any moved paths or new dependencies through the manifests.
+For a selected update, verify the candidate is on public `main`.
 
-- Read both process overloads and their initial state. Map sample counting, crossing polarity, precision-specific constants and follower order to [the analyzer](../../../meter/src/analyzer.rs). Cover both precisions, multiple rates, block splits and startup. Preserve transparent stereo pass-through, stable host IDs, zero latency and allocation-free processing.
-- Trace processor messages through the idle callback and paint calculations. Compare [score.rs](../../../meter/src/score.rs), [stream.rs](../../../meter/src/stream.rs), [the plot](../../../editor/src/plot.rs) and [the GPUI view](../../../editor/src/view.rs). Cover transport inversion, hold, reset, resize and reopening where relevant. Score once per completed window.
-- For upstream fixes, review the intentional differences in [PORTING.md](../../../PORTING.md) before removing any guard. For host changes check CLAP, VST3, AUv2, AUv3 and the standalone app separately. Keep format-specific unsafe code outside the analyzer.
-- Review changed C++ before running the reference extractor. Check its source markers, generated sample sequence, message order and fixture fields. Update the Rust [test inputs](../../../validation/stimulus.rs) and [comparison](../../../meter/tests/reference.rs) together. Preserve exact analyzer message bits and the existing display tolerance. Diagnose unexpected mismatches before updating the fixture.
+```sh
+git -C "$suite" diff --no-renames "$suite_base" "$suite_head" -- \
+  Cargo.toml Cargo.lock rust-toolchain.toml build host-kit packaging/core gpui \
+  au/core auv3/core clap/core lv2/core vst3/core site/src/pages/meter site/public/meter
+```
+
+Review the [shared boundaries](../../../PORTING.md#unsafe-boundaries) and
+feature flags in the consuming crates. Catalog and effect changes generally
+stay in the suite.
+
+## Port Meter changes
+
+For a **full Meter sync**, skip the merge if `meter_head` is already an
+ancestor of `HEAD` and check for outstanding port work. Otherwise, after
+reviewing the delta, run `git merge --no-ff --no-commit -s ours "$meter_head"`.
+Inspect the index and parents. Commit the merge and confirm `HEAD^2` equals
+`meter_head`. This keeps Chris’s original commits available to the reference
+extractor. Keep JUCE, CMake, binaries, and submodules out of the Rust tree.
+
+For a **partial backport**, record the selected commits, tests, and remaining
+delta. Leave the history merge, full-sync pin, and reference fixture alone.
+
+Use the [Rust port workflow](https://github.com/morganlinton/BeautifulRust/blob/355776404b0a115df476401f86e3cbe2bc9cd15d/skills/rust-port/SKILL.md).
+Characterize behavior first and compare identical inputs.
+
+- Read both process overloads and their initial state. Map sample counting, crossing polarity, precision-specific constants, and follower order to [the analyzer](../../../meter/src/analyzer.rs). Cover both precisions, multiple rates, block splits, and startup.
+- Trace messages through idle and paint. Compare [score](../../../meter/src/score.rs), [history](../../../meter/src/stream.rs), [plot geometry](../../../plot/src/lib.rs), and [the view](../../../editor/src/view.rs). Check transport inversion, hold, reset, resize, and reopening. Score once per completed window.
+- Review intentional differences in [PORTING.md](../../../PORTING.md) before removing guards. Review changed C++ before running the extractor. Check source markers, sample sequence, message order, and fixture fields. Update [test inputs](../../../validation/stimulus.rs) and [comparison](../../../meter/tests/reference.rs) together. Preserve exact analyzer bits and the existing display tolerance.
+
+Only after accounting for the full Meter range, update `REV` and the source
+links in PORTING.md together. Diagnose mismatches before regenerating with
+`python3 -B validation/reference.py`. Inspect the CSV diff and carry over
+applicable license and documentation changes in the port commit.
+
+## Update rsAirwindows crates
+
+For a suite-only update, leave Meter history, `REV`, and
+`validation/reference.csv` untouched. Change all rsAirwindows `rev` entries
+in the workspace manifest together to the reviewed 40-character
+`suite_head`. Keep the public Git URL.
+Adapt rsMeter callers to changed APIs and features. Never merge the suite
+or copy its crates into rsMeter.
+
+Refresh the lockfile through Cargo and inspect the resolution. Avoid a
+workspace-wide `cargo update`. The last command should print only `rs-meter`.
+
+```sh
+cargo tree --workspace --all-features --depth 0
+python3 -B .agents/skills/airwindows-meter-sync/scripts/suite_pin.py --expect "$suite_head"
+git diff -- Cargo.toml Cargo.lock
+cargo tree --locked -p rs-meter --edges normal
+```
+
+Regenerate and review the [dependency notices](../../../PORTING.md#updating-dependency-notices).
+Check [credits](../../../THIRD_PARTY.md). Keep the pin, lockfile, affected
+callers, tests, and any notice changes together.
 
 ## Verify and finish
 
-Once the entire upstream range is accounted for, update `REV` and the source links in PORTING.md together. Regenerate with `python3 -B validation/reference.py` and inspect the CSV diff. Update the README, install instructions and changelog for observable changes and coordinate any changes to the [unified guide](https://robhanlon22.github.io/rsAirwindows/meter/) in rsAirwindows. Keep the Rust changes, pin and documentation together after the ancestry merge. Leave the workspace at `0.0.0` and INSTALL.txt at `rsMeter 0`. Rehearse the committed [numbered build](../../../CONTRIBUTING.md#numbered-builds) with `cargo xtask release`.
+Run [contributor checks](../../../CONTRIBUTING.md#check-a-change) and test
+the [affected hosts](../../../PORTING.md#load-the-native-formats). Preserve
+transparent stereo pass-through, stable IDs, zero latency, and allocation-free
+processing. Keep format-specific unsafe code outside the analyzer.
 
-Use [the contributor checks](../../../CONTRIBUTING.md) for lint, tests, package verification and CI. The Linux comparison runs the original source and the checked-in fixture through the same Rust assertions. Report exact revisions, changed behavior, intentional differences and anything unverified.
+- Exercise the standalone app and embedded editors for GPUI changes. Check resize, reopen, and unload. Cover CLAP, VST3, Linux LV2, and [32-bit hosts](../../../CONTRIBUTING.md#32-bit-hosts) where affected.
+- Check AUv2 and the [AUv3 host](../../../PORTING.md#exercise-the-mac-editor-and-auv3) separately. Check [Rack 2](../../../CONTRIBUTING.md#vcv-rack-2) for module or SDK packaging changes.
+- Keep expected identities independent in the test host. Rehearse rsMeter’s [numbered build](../../../CONTRIBUTING.md#numbered-builds) with `cargo xtask release` on committed `HEAD`. Leave the workspace at `0.0.0` and INSTALL.txt at `rsMeter 0`.
 
-When publishing a full sync is requested, use one PR and a **regular merge commit** after the required checks pass. A squash would discard the upstream parent needed by future checkouts. Verify `git merge-base --is-ancestor "$candidate" origin/main` after fetching the merged branch. CI creates the numbered tag and immutable source release after the main checks pass. Installation is a separate action. When installation is requested, replace only the verified rsMeter bundles in [INSTALL.txt](../../../INSTALL.txt), keep the AUv3 inside the app and leave Chris’s Meter and other plug-ins untouched.
+Update the README, installation instructions, and changelog for observable
+changes. Coordinate [Meter guide](https://robhanlon22.github.io/rsAirwindows/meter/)
+updates with rsAirwindows. Report both applicable revision pairs, behavior
+changes, intentional differences, tests, and anything unverified.
+
+When publication is requested, use one PR. If it carries Meter ancestry,
+use a **regular merge commit** after checks pass. Fetch merged main and
+verify `git merge-base --is-ancestor "$meter_head" origin/main`. A suite-only
+PR can use the normal squash workflow. CI creates the numbered tag and
+immutable source release. Install only when requested, following
+[INSTALL.txt](../../../INSTALL.txt). Replace only verified rsMeter bundles,
+keep AUv3 inside the app, and leave other plug-ins untouched.

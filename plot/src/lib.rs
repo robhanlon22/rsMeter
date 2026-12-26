@@ -29,7 +29,7 @@
 #![forbid(unsafe_code)]
 
 mod sweep;
-use rs_meter::{Balance, Column, Dots, HISTORY};
+use rs_meter::{Balance, Column, Dots, HISTORY, RibbonCursor};
 pub use sweep::Sweep;
 
 /// Empty plot color, as 24-bit RGB.
@@ -118,11 +118,11 @@ impl Sweep {
             for &(y, _) in TICKS {
                 plot.rule(y, 0x303638, 1.);
             }
-            plot.rect(0., 0., width, 19.5, rgb(0x262b2d));
-            for lane in [20., 200., 400.] {
-                plot.rule(lane, 0x808687, 1.);
+            for lane in [200., 400.] {
+                plot.rule(lane, 0x303638, 2.);
             }
         }
+        plot.rect(0., 0., width, 19.5, rgb(0xffffff));
         let limit = (width as usize).clamp(1, HISTORY);
         let head = (self.sequence % limit as u64) as usize;
         let visible = columns.len().min(limit);
@@ -132,8 +132,13 @@ impl Sweep {
             let x = ((begin + i) % limit) as f32 * step;
             plot.column(x, step, column);
         }
+        let x = head as f32 * step;
+        if last.is_some() {
+            plot.ribbon_cursor(x, self.scorer.ribbon_cursor());
+        }
+        plot.rule(20., 0x808687, if compact { 1. } else { 2. });
         if let Some(column) = last {
-            plot.cursor(head as f32 * step, column, self.balance());
+            plot.cursor(x, column, self.balance());
         }
     }
 }
@@ -181,13 +186,15 @@ impl<F: FnMut(Quad)> Plot<F> {
             c.zero.width,
             ink,
         );
-        self.rect(
-            x,
-            400. - c.level.position - c.level.width,
-            step,
-            c.level.width + 1.618 / self.scale,
-            ink,
-        );
+        if c.level.position > 1. {
+            self.rect(
+                x,
+                400. - c.level.position - c.level.width,
+                step,
+                c.level.width + 1.618 / self.scale,
+                ink,
+            );
+        }
         self.rect(x, 600. - c.slew.position, step, c.slew.width, ink);
         for dot in c.dots {
             self.dots(x, dot);
@@ -208,20 +215,35 @@ impl<F: FnMut(Quad)> Plot<F> {
         if d.clip > 0. {
             self.rect(x, 400.9 - d.clip, 1.9, d.clip, rgb(0xff150c));
         }
-        if d.peak > 0. {
+        if d.peak > 1. {
             let size = d.peak_size + 0.618;
             self.rect(x, 400. - d.peak, size, size, tint);
         }
-        if d.slew > 194. {
-            let height = (d.slew - 194.).sqrt() * 1.618;
-            self.rect(x, 599. - height, 1.618, height, tint);
-        } else {
-            self.rect(x, 600. - d.slew, d.slew_size + 0.618, d.slew_size, tint);
-        }
+        self.rect(x, 600. - d.slew, d.slew_size + 0.618, d.slew_size, tint);
         let size = d.bass_size + (d.peak / 140.).powi(4);
         if d.bass + size < 199. {
             self.rect(x, d.bass, size, size, tint);
         }
+    }
+
+    fn ribbon_cursor(&mut self, x: f32, cursor: RibbonCursor) {
+        // The cap follows the ribbon's height, for a maximum aspect ratio of 2.39:1.
+        let width = cursor.spread.min((47.8 * self.scale).sqrt()).powi(2);
+        let left = x - width * 0.5;
+        let pixel = 1. / self.scale;
+        let white = alpha(rgb(0xffffff), 0.618);
+        self.rect(left, 0., width, 20., white);
+        self.rect(left, pixel, width - 1., 0.618, white);
+        self.rect(left + 1., 0., 1.618, 19., white);
+        let black = rgb(0);
+        for (i, opacity) in cursor.opacity.into_iter().enumerate() {
+            self.rect(left, (i + 1) as f32, width, 1., alpha(black, opacity));
+        }
+        // Draw the outline inside the cursor using the same quads on both renderers.
+        self.rect(left, 0., width, pixel, black);
+        self.rect(left, 21. - pixel, width, pixel, black);
+        self.rect(left, 0., 1., 21., black);
+        self.rect(left + width - 1., 0., 1., 21., black);
     }
 
     fn cursor(&mut self, x: f32, c: &Column, balance: Balance) {
@@ -289,11 +311,81 @@ mod tests {
     }
 
     #[test]
+    fn the_level_beam_and_each_peak_must_clear_one_plot_unit() {
+        let mut column = Column::default();
+        column.level.position = 1.;
+        column.level.width = 2.;
+        column.dots[0].peak = 1.;
+        column.dots[1].peak = 1.5;
+        let mut shapes = Vec::new();
+        Plot {
+            draw: |q| shapes.push(q),
+            scale: 1.,
+            width: 320.,
+        }
+        .column(8., 1., &column);
+        let level: Vec<_> = shapes.iter().filter(|q| q.bounds[1] > 390.).collect();
+        assert_eq!(level.len(), 1);
+        assert_eq!(level[0].bounds, [8., 398.5, 0.618, 0.618]);
+    }
+
+    #[test]
+    fn high_slew_uses_the_same_dot_at_the_measured_height() {
+        let mut shapes = Vec::new();
+        Plot {
+            draw: |q| shapes.push(q),
+            scale: 0.5,
+            width: 320.,
+        }
+        .dots(
+            6.,
+            Dots {
+                slew: 240.,
+                slew_size: 2.,
+                ..Dots::default()
+            },
+        );
+        assert_eq!(shapes.len(), 1);
+        assert_eq!(shapes[0].bounds, [6., 180., 2. + 0.618, 1.]);
+    }
+
+    #[test]
+    fn ribbon_cursor_centers_the_stripes_and_caps_width_at_the_current_height() {
+        for (spread, width) in [(3., 9.), (19., 23.9)] {
+            let mut shapes = Vec::new();
+            let cursor = RibbonCursor {
+                spread,
+                opacity: std::array::from_fn(|row| row as f32 / 20.),
+            };
+            Plot {
+                draw: |q| shapes.push(q),
+                scale: 0.5,
+                width: 320.,
+            }
+            .ribbon_cursor(80., cursor);
+            let [x, y, w, h] = shapes[0].bounds;
+            assert!((w - width).abs() < 0.00001);
+            assert_eq!((x + w * 0.5, y, h), (80., 0., 10.));
+            let stripes: Vec<_> = shapes.iter().filter(|q| q.bounds[3] == 0.5).collect();
+            assert_eq!(stripes.len(), cursor.opacity.len());
+            for (i, stripe) in stripes.iter().enumerate() {
+                assert_eq!(stripe.bounds, [x, (i + 1) as f32 * 0.5, w, 0.5]);
+                assert_eq!(stripe.fill, [0., 0., 0., cursor.opacity[i]]);
+            }
+        }
+    }
+
+    #[test]
     fn reflow_and_hold_reuse_measured_geometry_until_cleared() {
         let mut meter = Meter::default();
         let monitor = meter.monitor();
         let mut sweep = Sweep::new(&monitor);
         let blank = snapshot(&sweep, 320., 264., false);
+        assert!(
+            blank
+                .iter()
+                .any(|q| q.bounds[2] == 320. && q.fill == rgb(0xffffff))
+        );
         for i in 0..16 {
             meter.process(
                 Transport::Free,

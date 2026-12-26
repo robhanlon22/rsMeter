@@ -19,7 +19,7 @@ This is an experimental, independent Rust port of Chris Johnson’s
 [Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![Four descending zero-crossing traces above nearly steady peaks and a repeating slew pattern in rsMeter](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
+![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
 
 ## Build
 
@@ -64,19 +64,23 @@ duplicate mono. The app has no audio output.
 ## Read the sweep
 
 Each column covers about 43 ms of both channels. In the screenshot,
-the top trace drops four times while the peaks stay near the same level.
-Widen the window to see more history. At small sizes the score and
-colors take the place of the scales.
+follow one of the four falling **Zero cross** traces. The level rises
+in **Peak** as the gaps between sign changes grow longer. Widen the
+window to see more history. At small sizes the score and colors take
+the place of the scales.
 
 | Lane | What a dot tells you |
 | --- | --- |
 | Zero cross | Longer gaps between sign changes land lower. The frequency labels are a guide for simple tones. |
 | Peak | The highest absolute sample sets the height. Red streaks flag peaks close to full scale. |
-| Slew | Larger changes between adjacent samples land higher. Very sharp changes leave strokes along the bottom edge. |
+| Slew | Larger changes between adjacent samples land higher. A sharp step can put a dot above the Slew lane. |
 
-The bars flash as they line up. Alignment and an even spread of dots
-across the ribbon at the top tend to lower the [score](https://robhanlon22.github.io/rsAirwindows/meter/#score).
-It has no loudness units. A dash means the score is undefined or at least
+The striped cursor on the top ribbon shows where the dark dots cluster.
+Darker stripes mark rows with more weight. As the dots spread more evenly,
+the cursor widens. An even spread and alignment of the three flashing bars
+tend to lower the [score](https://robhanlon22.github.io/rsAirwindows/meter/#score).
+
+The score has no loudness units. A dash means it’s undefined or at least
 1,000. To compare mixes, use the same version, reset before each pass,
 and play the same passage for the same duration.
 

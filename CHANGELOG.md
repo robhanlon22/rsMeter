@@ -5,6 +5,15 @@ For a numbered build, use the `rsMeter-N.tar.gz` source file on the
 [build locally](README.md#build). The earlier 0.x entries use the version
 numbers from those checkouts.
 
+## [v122](https://github.com/robhanlon22/rsMeter/releases/tag/v122) — 2026-12-26
+
+- The [Meter 0.6.7](https://github.com/airwindows/Meter/tree/003b2b3f14ce047c5ae286003daa1ce457524be9)
+  ribbon cursor shows where dots cluster. Watch its stripes and width
+  in the app, desktop plug-ins, and Rack module.
+- Slew dots keep their measured height on sharp transients. Near silence,
+  faint peak dots and the level line disappear. The score, measurements,
+  and audio pass-through are unchanged.
+
 ## [v120](https://github.com/robhanlon22/rsMeter/releases/tag/v120) — 2026-12-26
 
 - AUv3 now uses the rsAirwindows render buffers, buses, factory preset,

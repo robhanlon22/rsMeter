@@ -68,6 +68,8 @@ int main(int argc, char **argv)
     auto empty = render(blank);
     // Only the selected last voice has audio. The other fifteen stay silent.
     uint32_t seed = 1;
+    // Round the square edges so the slew dots stay in the lane we test.
+    float left = 0, right = 0;
     for (int w = 0; w < 813; ++w)
     {
         float level = (1 + w * 7 % 31) / 32.f;
@@ -76,8 +78,10 @@ int main(int argc, char **argv)
             seed = seed * 1664525u + 1013904223u;
             float l = (sample / (2 + w % 191)) % 2 ? level : -level;
             float r = (sample / (3 + w % 107)) % 2 ? level * .5f : -level * .5f;
-            m.inputs[Left].setVoltage(5 * (l + ((seed >> 16) / 32768.f - 1) * .125f), 15);
-            m.inputs[Right].setVoltage(5 * (r + ((seed & 65535) / 32768.f - 1) * .25f), 15);
+            left += .04f * (l + ((seed >> 16) / 32768.f - 1) * .125f - left);
+            right += .04f * (r + ((seed & 65535) / 32768.f - 1) * .25f - right);
+            m.inputs[Left].setVoltage(5 * left, 15);
+            m.inputs[Right].setVoltage(5 * right, 15);
             step();
         }
     }
@@ -85,12 +89,12 @@ int main(int argc, char **argv)
     assert(live.changed && !live.held && live.count > 1000 && live.rate == 44100);
     assert(live.score >= 0 && live.score < 1000);
     auto pixels = render(live);
-    // Require visible changes in each lane independently, below the ribbon.
+    // Check each lane below the ribbon and away from the cursor flash.
     for (int lane = 0; lane < 3; ++lane)
     {
         int changed = 0;
         for (int y = 0; y < 150; ++y)
-            for (int x = 2 * Rail; x < 2 * (Rail + PlotWidth); ++x)
+            for (int x = 2 * Rail; x < 2 * (Rail + PlotWidth / 3); ++x)
             {
                 int row = H - 1 - int(2 * (Top + lane * Height / 3)) - 24 - y;
                 int idx = 4 * (row * W + x);
