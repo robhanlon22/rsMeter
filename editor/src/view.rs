@@ -1,11 +1,12 @@
 //! The same GPUI entity is used in every host format and the standalone app.
 use crate::Session;
-use crate::plot::{self, BLUE, FACE, INK, ORANGE, Plot, TICKS};
-use crate::sweep::Sweep;
+use crate::plot::{self, BLUE, FACE, INK, ORANGE};
 use gpui::{
     Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, PathBuilder, Render, Role,
     Window, canvas, div, point, prelude::*, px, rgb,
 };
+use rs_meter_plot::{PAPER, Sweep, TICKS, directions};
+
 /// The interactive stereo meter. Poll the model on the UI thread at about 30 Hz.
 #[derive(Debug)]
 pub struct MeterView {
@@ -171,14 +172,19 @@ impl MeterView {
             .border_r_1()
             .border_color(rgb(0x767d7e))
             .overflow_hidden();
-        let tone = self.sweep.columns.back().map_or([1.; 3], |c| c.tone);
+        let tone = self.sweep.tone().unwrap_or([1.; 3]);
         let text_size = (height / 55.).clamp(10., 14.);
         let title_size = (height / 48.).clamp(10., 14.);
-        for (lane, title, component) in
-            [(0., "ZERO CROSS", 1), (200., "PEAK", 2), (400., "SLEW", 0)]
+        for ((lane, title), change) in [(0., "ZERO CROSS"), (200., "PEAK"), (400., "SLEW")]
+            .into_iter()
+            .zip(directions(tone))
         {
             let y = lane * height / 600.;
-            let sign = direction(tone, component);
+            let sign = match change {
+                1 => "+",
+                -1 => "−",
+                _ => "",
+            };
             rail = rail.child(
                 div()
                     .absolute()
@@ -255,19 +261,6 @@ fn logo() -> impl IntoElement {
     .h(px(19.))
 }
 
-fn direction(tone: [f32; 3], index: usize) -> &'static str {
-    let v = tone[index];
-    let a = tone[(index + 1) % 3];
-    let b = tone[(index + 2) % 3];
-    if v < a.min(b) {
-        "+"
-    } else if v > a.max(b) {
-        "−"
-    } else {
-        ""
-    }
-}
-
 impl Render for MeterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
@@ -288,18 +281,14 @@ impl Render for MeterView {
                     |_, _, _| {},
                     move |bounds, _, window, cx| {
                         let sweep = &view.read(cx).sweep;
-                        Plot::paint(window, bounds, sweep, compact);
+                        plot::paint(window, bounds, sweep, compact);
                     },
                 )
                 .size_full(),
             );
         if compact {
             let value = self.sweep.balance().displayed_score();
-            let tone = self
-                .sweep
-                .columns
-                .back()
-                .map_or(rgb(plot::PAPER), |c| plot::color(c.tone));
+            let tone = self.sweep.tone().map_or(rgb(PAPER), plot::color);
             let shade = if tone.r * 0.21 + tone.g * 0.72 + tone.b * 0.07 > 0.54 {
                 0x111517
             } else {
@@ -386,16 +375,8 @@ mod tests {
         session.monitor.clear();
         for view in [&mut live, &mut reopened] {
             assert!(view.sweep.drain());
-            assert_eq!(view.sweep.sequence, 0);
+            assert_eq!(view.sweep.sequence(), 0);
             assert_eq!(view.sweep.balance().score, None);
         }
-    }
-
-    #[test]
-    fn balance_indicators_require_a_unique_extreme() {
-        assert_eq!(direction([1.; 3], 0), "");
-        assert_eq!(direction([0.2, 0.9, 0.3], 1), "−");
-        assert_eq!(direction([0.2, 0.9, 0.3], 0), "+");
-        assert_eq!(direction([0.2, 0.9, 0.3], 2), "");
     }
 }

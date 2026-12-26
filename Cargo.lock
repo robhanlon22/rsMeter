@@ -4695,6 +4695,14 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "raw-window-handle",
  "rs-meter",
+ "rs-meter-plot",
+]
+
+[[package]]
+name = "rs-meter-plot"
+version = "0.0.0"
+dependencies = [
+ "rs-meter",
 ]
 
 [[package]]

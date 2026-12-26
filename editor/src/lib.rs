@@ -2,7 +2,6 @@
 #![forbid(unsafe_code)]
 mod plot;
 mod session;
-mod sweep;
 mod view;
 mod window;
 
