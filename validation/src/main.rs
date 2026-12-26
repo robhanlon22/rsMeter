@@ -163,16 +163,11 @@ fn main() -> Result<()> {
     let cycles = if cfg!(windows) && gui { 4 } else { 1 };
     for _ in 0..cycles {
         clap::check(&clap, gui)?;
+        #[cfg(windows)]
+        airwindows_host_kit::verify_mapping(&clap, false)?;
         vst::check(&vst3, gui)?;
         #[cfg(windows)]
-        for path in [&clap, &vst3] {
-            let name = path.file_name().context("missing plug-in filename")?;
-            ensure!(
-                libloading::os::windows::Library::open_already_loaded(name).is_err(),
-                "{} is still loaded",
-                path.display()
-            );
-        }
+        airwindows_host_kit::verify_mapping(&vst3, false)?;
     }
     #[cfg(target_os = "linux")]
     lv2::check(&root.join(format!("{NAME}.lv2")), gui)?;

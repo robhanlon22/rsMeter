@@ -233,7 +233,8 @@ independently and links no rsMeter product code. It uses
 checks, including all five property lists and the AUv3 extension.
 Omit `--gui` for a headless audio and state check.
 On Windows the GUI check loads CLAP followed by VST3 four times in one
-process. It checks that both libraries unload after each pair.
+process. It confirms that each library is mapped while in use and unloaded
+after its last instance closes.
 On Linux use `xvfb-run -a -s "-noreset -screen 0 1280x800x24"` before the command
 for a virtual X11 display. The X11 tests check visible pixels and updates
 after processing as well as attachment, resize and reopening.

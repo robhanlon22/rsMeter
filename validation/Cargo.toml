@@ -15,10 +15,10 @@ airwindows-host-kit = { workspace = true, features = ["native"] }
 anyhow.workspace = true
 clack-host = "0.2"
 clack-extensions = { workspace = true, features = ["clack-host"] }
-libloading = "0.9"
 vst3.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libloading = "0.9"
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation = { workspace = true, features = ["objc2-core-foundation"] }
@@ -27,4 +27,5 @@ objc2-core-foundation.workspace = true
 objc2-core-audio-types.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.9"
 lv2-sys.workspace = true

@@ -24,6 +24,8 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     // SAFETY: Only load this workspace's trusted VST3. Drop every queried
     // interface before closing the module, including on error returns.
     let module = unsafe { Module::load(path) }?;
+    #[cfg(windows)]
+    airwindows_host_kit::verify_mapping(path, true)?;
     let factory = module.factory();
     let mut info = MaybeUninit::<PClassInfo>::uninit();
     // SAFETY: The trusted module is loaded and the factory and its outputs

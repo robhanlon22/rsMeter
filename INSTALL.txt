@@ -28,6 +28,8 @@ Windows
   rsMeter.clap       %LOCALAPPDATA%\Programs\Common\CLAP\
   rsMeter.vst3       %LOCALAPPDATA%\Programs\Common\VST3\
 
+Plug-in editors need Vulkan or Direct3D 12. A software adapter works too.
+
 If Windows reports a missing VCRUNTIME140.dll, install Microsoft's Visual
 C++ Redistributable for the build you chose. Use x86 for i686 plug-ins,
 even on 64-bit Windows, and x64 for the x86-64 app and plug-ins.
