@@ -4,12 +4,14 @@ rsMeter 0
 Chris Johnson created Airwindows Meter. Support his work at
 https://www.patreon.com/airwindows
 
-Unzip the whole archive. Choose the build that matches your host process.
-The i686 ZIP contains 32-bit x86 plug-ins for Windows or Linux. Keep these
-in a separate host search path if you also use the 64-bit plug-ins.
-The 64-bit ZIP includes the standalone app for WAV analysis and live input.
-To install a plug-in, close the host and copy one complete file or bundle
-to the appropriate folder below.
+From the source directory, run cargo xtask package to build the standalone
+app and desktop plug-ins in dist/. For 32-bit x86 hosts on Windows or
+Linux, run cargo xtask package --i686 to build plug-ins in dist/i686/.
+See README.md for build prerequisites and the separate Rack 2 build.
+
+Close the host and copy each complete plug-in file or bundle to the folder
+below. Choose the build that matches the host process. Keep 32-bit and
+64-bit builds in separate search paths if you use both.
 
 macOS 14 or later
   rsMeter.app        /Applications/ or ~/Applications/
@@ -19,10 +21,10 @@ macOS 14 or later
 
 The app contains the AUv3 extension. Leave it inside the app and launch
 the app once for discovery. The component is the separate AUv2 build.
-Local and CI builds use ad-hoc signatures without notarization.
+Local builds use ad-hoc signatures without notarization.
 
 Windows
-  rsMeter.exe        Run from the extracted folder
+  rsMeter.exe        Run from dist/
   rsMeter.clap       %LOCALAPPDATA%\Programs\Common\CLAP\
   rsMeter.vst3       %LOCALAPPDATA%\Programs\Common\VST3\
 
@@ -32,7 +34,7 @@ even on 64-bit Windows, and x64 for the x86-64 app and plug-ins.
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
 
 Linux
-  rsMeter            Run from the extracted folder
+  rsMeter            Run from dist/
   rsMeter.clap       ~/.clap/
   rsMeter.vst3       ~/.vst3/
   rsMeter.lv2        ~/.lv2/

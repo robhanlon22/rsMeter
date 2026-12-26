@@ -75,11 +75,6 @@ For a numbered build, download `rsMeter-N.tar.gz` from the
 and extract it. The app and plug-ins report that release number. Git
 clones and GitHub’s automatic source archives use development version 0.
 
-For a prebuilt ZIP or Rack module, sign in to GitHub and check **Artifacts** on a successful
-[manual build on main](https://github.com/robhanlon22/rsMeter/actions/workflows/rust.yml?query=branch%3Amain+event%3Aworkflow_dispatch).
-Artifacts expire after seven days. Extract the entire desktop ZIP and follow
-[INSTALL.txt](INSTALL.txt).
-
 Use [rustup](https://rustup.rs/) and the native build tools for your platform.
 [rust-toolchain.toml](rust-toolchain.toml) selects Rust 1.101.0 for this
 checkout. On macOS use the Xcode command line tools. On Windows use the
@@ -125,8 +120,9 @@ on Linux and Windows for the file picker.
 
 ## Install a plug-in
 
-Quit your host. Copy the whole `dist/rsMeter.clap` or `dist/rsMeter.vst3`
-file or bundle to the matching folder. Create the folder if needed.
+Quit your host. Copy the entire plug-in file or bundle from `dist/` or
+`dist/i686/` to the matching folder. Create the folder if needed.
+See [INSTALL.txt](INSTALL.txt) for all desktop formats.
 
 | Platform | CLAP | VST3 |
 | --- | --- | --- |

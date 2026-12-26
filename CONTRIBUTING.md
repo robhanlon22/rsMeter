@@ -125,8 +125,7 @@ Run `cargo xtask release` in a full clone to rehearse the archive and
 check the lockfile for committed HEAD. Native CI runs `cargo xtask release
 --stamp` only in a disposable checkout. This rewrites the manifest,
 lockfile and installation guide. Publication with `--publish` requires
-the tested push to `main`. To produce downloadable ZIPs and Rack modules, run
-the Rust workflow manually. Artifacts expire after seven days.
+the tested push to `main`.
 
 ## Submit a pull request
 
