@@ -5,8 +5,10 @@ In Rack, choose **Help → Open user folder**, then quit Rack. Put the
 on x86-64 Linux. Launch Rack and add **rsAirwindows → Meter**.
 
 Patch a stereo signal into **IN L** and **IN R**. Each **THRU** output copies
-its input at the original voltage, channel count and timing, even during
-hold or reset. Leave the outputs unpatched to monitor a signal in parallel.
+its input voltages and channels in the same processing step, even during
+hold, reset or bypass. [Rack delays each cable by one sample](https://vcvrack.com/manual/VoltageStandards).
+To keep the original signal path intact, monitor in parallel and leave
+the outputs unpatched.
 
 - **CH** selects one pair of channels, 1 through 16. Changing the selected
   channel starts a fresh trace. The other channels still pass through.

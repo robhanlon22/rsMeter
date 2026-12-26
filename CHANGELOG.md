@@ -1,5 +1,11 @@
 # Changelog
 
+## New plug-in formats
+
+- Linux hosts can load rsMeter as an LV2 analyzer with an X11 editor. Its optional time input follows playback, including stops and starts within one processing block.
+- VCV Rack 2 on Apple silicon and x86-64 Linux gets a [Meter module](rack/README.md) with a live sweep, polyphonic through ports, channel selection, hold gate and reset trigger.
+- Windows and Linux now build separate 32-bit x86 CLAP and VST3 plug-ins. Linux also builds 32-bit LV2. Each includes the analysis editor.
+
 ## Numbered releases
 
 - Each [release](https://github.com/robhanlon22/rsMeter/releases) has a numbered source archive. Build from `rsMeter-N.tar.gz` to see the same number in the app and plug-ins.

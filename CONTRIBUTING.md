@@ -34,16 +34,51 @@ Compare builds on the same machine. Timing is separate from the allocation
 and correctness tests.
 
 The test host opens the packaged plug-ins from `dist/`. Omit `--gui` on a
-headless machine, or use `xvfb-run -a -s "-screen 0 1280x800x24" cargo xtask
+headless machine, or use `xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo xtask
 verify --gui` for X11. See [porting notes](PORTING.md#verification) for the
 separate AUv3 host, reference vectors and limits. Append `--debug` to both
 `package` and `verify` for a faster loop in `dist/debug/`. After checking
 a full optimized build, run `cargo xtask archive` to create a platform ZIP
 with the installation guide and notices.
 
+On Linux, install `lilv-utils` and add `--lv2-info` to `cargo xtask verify`
+to check LV2 discovery, ports and editor metadata in an isolated search
+path. The host exercises audio and state even without this option. CI
+also checks the generated metadata against the LV2 specifications. With
+`lv2-dev` and `sordi` installed, run `lv2_validate dist/rsMeter.lv2/*.ttl`.
+
 For local hooks, install [pre-commit](https://pre-commit.com/) and run
 `pre-commit install --install-hooks --allow-missing-config`. Use
 `pre-commit run --all-files` to check the tree.
+
+## 32-bit hosts
+
+Use an x86-64 machine that can run 32-bit applications. On Windows, include
+the x86 MSVC tools and run `rustup target add i686-pc-windows-msvc`.
+On Ubuntu, run `rustup target add i686-unknown-linux-gnu` and follow the
+[build-i686 step](.github/workflows/rust.yml) for multilib and the i386
+X11, font and graphics libraries.
+
+```sh
+cargo xtask package --i686
+cargo xtask verify --i686 --gui
+cargo xtask archive --i686
+```
+
+The validation executable must itself be an x86 process with 32-bit
+pointers. It loads the plug-ins in `dist/i686/`. The VST3 bundle uses
+`Contents/x86-win/` or `Contents/i686-linux/`. Leave out `--gui` for a
+headless run. The i686 ZIP omits the standalone app.
+
+## VCV Rack 2
+
+On Apple silicon or x86-64 Linux, set `RACK_DIR` to an unpacked Rack 2 SDK
+(CI uses 2.6.6). Install GNU Make, a C++17 compiler, jq, rsync and zstd.
+Use the [rack-linux job](.github/workflows/rust.yml) for Linux system libraries.
+Run `cargo xtask package rack`, then `cargo xtask verify rack` for the SDK
+host checks. Set `RACK_DISPLAY_FONT` to a local TrueType font before verifying
+to exercise the panel on a real OpenGL surface and save `rack/build/display.png`.
+On a headless Linux machine use `xvfb-run -a cargo xtask verify rack`.
 
 ## Sync with Airwindows
 
@@ -82,21 +117,23 @@ with `rsMeter 0`. Leave both in place. Each push to `main` uses the count
 of first-parent commits in this repository as its number N. After
 `verify-linux` and CodeQL succeed, CI publishes the immutable tag `vN`,
 release notes and `rsMeter-N.tar.gz`. The archive uses Cargo and Mac short
-version `N.0.0`. The app, CLAP and VST3 display N. Each Audio Unit stores
-N in the high 16 bits of its component version.
+version `N.0.0`. The app, CLAP and VST3 display N. LV2 publishes N as
+`doap:revision`. Each Audio Unit stores N in the high 16 bits of its
+component version. Rack uses `2.N.0` for SDK major 2.
 
 Run `cargo xtask release` in a full clone to rehearse the archive and
 check the lockfile for committed HEAD. Native CI runs `cargo xtask release
 --stamp` only in a disposable checkout. This rewrites the manifest,
 lockfile and installation guide. Publication with `--publish` requires
-the tested push to `main`. To produce downloadable platform ZIPs, run
+the tested push to `main`. To produce downloadable ZIPs and Rack modules, run
 the Rust workflow manually. Artifacts expire after seven days.
 
 ## Submit a pull request
 
 Target `main`. Describe the affected formats and the checks you ran.
 The [Rust workflow](.github/workflows/rust.yml) combines Linux lint, docs,
-tests and a packaged X11 run into `verify-linux`. The main branch requires
+tests, both X11 host widths and the Rack SDK checks into `verify-linux`.
+The main branch requires
 that check and [CodeQL](.github/workflows/codeql.yml). Windows and macOS
 builds run alongside Linux. A manual run requires every platform build.
 On a push to main, GitHub Pages publishes the Rust API after both required

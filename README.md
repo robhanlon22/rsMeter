@@ -24,13 +24,22 @@ standalone app.
 
 ![rsMeter showing zero-crossing, peak and slew measurements from a stereo test signal](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
 
-The analyzer, scoring and display are written in Rust. The plug-ins and
-standalone app draw the same [GPUI](https://gpui.rs) view. rsMeter shares
-the native window, plug-in adapters and build tools with
+The analyzer, score and sweep are written in Rust. The standalone app and
+DAW plug-ins draw the same [GPUI](https://gpui.rs) view. The
+[VCV Rack module](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
+draws the same measurements on its panel.
+rsMeter shares the native window, plug-in adapters and build tools with
 [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) and has its own
 plug-in IDs and releases. The analyzer has no runtime dependencies. You can
 build every format without a JUCE checkout, original Meter binary or SDK
-submodules.
+submodules. The optional Rack build uses the Rack 2 SDK.
+
+| Host | Formats |
+| --- | --- |
+| macOS | CLAP, VST3, AUv2 and AUv3 |
+| Windows, including 32-bit x86 hosts | CLAP and VST3 |
+| Linux, including 32-bit x86 hosts | CLAP, VST3 and LV2 |
+| VCV Rack 2 on Apple silicon or x86-64 Linux | Meter with 16-channel through ports, hold gate and reset trigger |
 
 ## Read the sweep
 
@@ -66,9 +75,9 @@ For a numbered build, download `rsMeter-N.tar.gz` from the
 and extract it. The app and plug-ins report that release number. Git
 clones and GitHub’s automatic source archives use development version 0.
 
-For a prebuilt ZIP, sign in to GitHub and check **Artifacts** on a successful
+For a prebuilt ZIP or Rack module, sign in to GitHub and check **Artifacts** on a successful
 [manual build on main](https://github.com/robhanlon22/rsMeter/actions/workflows/rust.yml?query=branch%3Amain+event%3Aworkflow_dispatch).
-ZIPs expire after seven days. Extract the entire archive and follow
+Artifacts expire after seven days. Extract the entire desktop ZIP and follow
 [INSTALL.txt](INSTALL.txt).
 
 Use [rustup](https://rustup.rs/) and the native build tools for your platform.
@@ -86,8 +95,17 @@ cargo xtask package
 The first build downloads the locked crates, including one pinned revision
 of rsAirwindows. The command builds for the current machine in
 `dist/` and leaves plug-in search paths alone. To pick a format, run
-`cargo xtask package clap`, `vst3`, `app` or, on macOS, `au`. Append
+`cargo xtask package clap`, `vst3`, `app`, `lv2` (Linux) or `au` (macOS). Append
 `--debug` for a development build in `dist/debug/`.
+
+For **32-bit x86 hosts**, install the [i686 build prerequisites](CONTRIBUTING.md#32-bit-hosts)
+and run `cargo xtask package --i686` on Windows or Linux. The plug-ins go to
+`dist/i686/`. The standalone app stays 64-bit.
+
+For **VCV Rack 2**, set `RACK_DIR` to an unpacked
+[Rack SDK](https://vcvrack.com/manual/Building) and run
+`cargo xtask package rack`. Follow the [Rack guide](rack/README.md) to
+install the `.vcvplugin`, select a channel and patch the CV controls.
 
 ## Run the app
 
@@ -115,6 +133,13 @@ file or bundle to the matching folder. Create the folder if needed.
 | macOS | `~/Library/Audio/Plug-Ins/CLAP/` | `~/Library/Audio/Plug-Ins/VST3/` |
 | Windows | `%LOCALAPPDATA%\Programs\Common\CLAP\` | `%LOCALAPPDATA%\Programs\Common\VST3\` |
 | Linux | `~/.clap/` | `~/.vst3/` |
+
+On Linux, copy the entire `rsMeter.lv2` directory to `~/.lv2/`. The editor
+uses X11. The optional transport input lets a host pause the meter with
+the playhead. Without host time the meter runs freely.
+
+Choose the build that matches the host process. Keep different architectures
+in separate search paths if you use both.
 
 On macOS, copy `dist/rsMeter.component` to
 `~/Library/Audio/Plug-Ins/Components/` for AUv2. The app bundle also

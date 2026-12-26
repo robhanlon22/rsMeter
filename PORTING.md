@@ -12,14 +12,15 @@ use the Rust implementation at build time and at run time.
 | --- | --- | --- |
 | [PluginProcessor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.cpp) | [analyzer.rs](meter/src/analyzer.rs) | Per-sample followers and both input precisions |
 | [PluginProcessor.h](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginProcessor.h) | [stream.rs](meter/src/stream.rs) | Transport, complete stereo measurements and delivery to the editor |
-| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [column.rs](meter/src/score/column.rs), [ribbon.rs](meter/src/score/ribbon.rs), [score.rs](meter/src/score.rs) and [plot.rs](editor/src/plot.rs) | Dots, beams, clip streaks, color, balance and score |
-| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [sweep.rs](editor/src/sweep.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
+| [AirwindowsUI.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/AirwindowsUI.cpp) | [column.rs](meter/src/score/column.rs), [ribbon.rs](meter/src/score/ribbon.rs), [score.rs](meter/src/score.rs) and [plot](plot/src/lib.rs) | Dots, beams, clip streaks, color, balance and score |
+| [PluginEditor.cpp](https://github.com/airwindows/Meter/blob/103a75799695c387063ec824160b259453574854/source/PluginEditor.cpp) | [view.rs](editor/src/view.rs), [sweep.rs](plot/src/sweep.rs), [session.rs](editor/src/session.rs) and [window.rs](editor/src/window.rs) | Controls, history, state and a native GPUI view |
 
 The [standalone app](app/src/standalone.rs) owns its GPUI event loop. A plug-in
 lets the host own its window and event loop. The pinned `airwindows-gpui`
 crate handles native AppKit, Win32 and X11 windows, rendering, input and
 visibility. All meter drawing lives here, including the scales and compact
-display. The app and plug-ins share the same `MeterView`.
+display. The app and DAW plug-ins share the same `MeterView`. Rack uses
+NanoVG and the same retained Rust sweep geometry on its display thread.
 
 ## Measurements and timing
 
@@ -85,8 +86,8 @@ editor rebuilds its score and sweep from the measurements still retained.
 Hold freezes analysis, including the partial window. Reset clears completed
 measurements and the transport override, leaving the current audio window
 and followers intact. A host reset or sample-rate change also resets the
-analyzer. With no usable transport the meter runs freely. CLAP transport
-events can change that behavior in the middle of a block. AUv2 accepts
+analyzer. With no usable transport the meter runs freely. CLAP and LV2
+transport events can change that behavior in the middle of a block. AUv2 accepts
 host callback records through either complete transport function pointer.
 Each registration replaces the entire record and clears omitted callbacks.
 
@@ -104,7 +105,7 @@ Each registration replaces the entire record and clears omitted callbacks.
 - The graphite GPUI layout replaces the JUCE controls, XML skins and
   global sizing preferences. The plug-in editor starts at 1,280 × 720.
   It accepts 160 × 80 through 5,150 × 2,880 and uses the compact display
-  below 310 wide or 250 high. CLAP, VST3 and AUv2 use `RSM1` to store
+  below 310 wide or 250 high. CLAP, VST3, LV2 and AUv2 use `RSM1` to store
   only the size. AUv3 uses the view controller’s preferred size.
   Original Meter presets and session IDs are separate.
 - The app reads WAV data in real time on a cancellable worker, padding
@@ -121,10 +122,32 @@ Each registration replaces the entire record and clears omitted callbacks.
 | [VST3](vst3/src) | Processor UID words `72734157 70726f63 a5aeaad8 38fe962c` | 32- or 64-bit float |
 | [AUv2](au/src) | `aufx EOMK rsAw` | 32- or 64-bit float |
 | [AUv3](auv3/src) | `aufx EOM3 rsAw` | Non-interleaved 32-bit float |
+| [LV2](lv2/src) | `https://github.com/robhanlon22/rsMeter#lv2` | Non-interleaved 32-bit float |
+| [VCV Rack 2](rack/README.md) | Plug-in `rsMeter`, model `Meter` | 32-bit float volts, up to 16 channels per cable |
 
 The identities follow the rsAirwindows namespace. The two Audio Units have
 distinct subtypes so a host can list both. There are no parameters that
 affect sound.
+
+CLAP and VST3 support both precisions in 64-bit and 32-bit hosts. Linux
+LV2 supports both host widths too. The [i686 builds](CONTRIBUTING.md#32-bit-hosts)
+use a matching editor, window handles and validation process.
+
+The [LV2 time port](lv2/src/timeline.rs) accepts optional
+[`time:Position`](https://lv2plug.in/ns/ext/time) objects in a frame-timed
+atom sequence. A speed of zero holds past frame zero, and reverse playback
+runs the analyzer. Sparse updates retain earlier fields between events and
+blocks. Disconnecting the port restores free running. The X11 UI shares
+the session through instance access. An audio-only host can omit the UI
+and URI map. The analyzer then runs freely. To save or restore the editor
+dimensions, the host can supply its map at creation or during the state call.
+
+Rack has no DAW playhead. Its manual hold and CV gate stop measurement.
+The reset button and trigger clear the partial window as well as the
+history and manual hold. The Rust analyzer sees only the selected pair at
+the [Rack reference level](https://vcvrack.com/manual/VoltageStandards)
+of ±5 V. The SDK module independently copies every input voice to its own
+output at the original voltage, including during bypass.
 
 AUv2 hosts can ask the component's `NSBundle` for the class named by
 `kAudioUnitProperty_CocoaUI`. A class registered at runtime was visible
@@ -153,6 +176,8 @@ Review both sides of each host boundary when changing that pin.
 | [AUv2](au/src) | [Property storage](au/src/properties.rs), [stereo loans and render cache](au/src/render.rs), transport and the [Cocoa view](au/src/view.rs) | Listener lifetimes, stream descriptions, source pulls, buffer headers and timestamps in `airwindows-au-core` |
 | [AUv3](auv3/src) | AudioToolbox and AppKit entry points, [render buffers](auv3/src/render/block.rs) and [transport block ownership](auv3/src/render/host.rs) | Planar float descriptions in `airwindows-au-core`, GPUI window bridge and bundle metadata |
 | [VST3](vst3/src) | COM callbacks, host streams, editor sizing and [channel planes](vst3/src/audio/planes.rs) | Single-component factory, loader exports and native parent handles in `airwindows-vst3-core` |
+| [LV2](lv2/src) | Stereo planes, transport offsets, state and [editor session](lv2/src/ui.rs) | Host feature lookup, URIDs and X11 lifecycle in `airwindows-lv2-core` |
+| [Rack](rack/src) | [SDK module](rack/src/bridge.cpp), CV and separate Rust engine and display [handles](rack/src/abi.rs) | SDK packaging and archive validation in `airwindows-packaging` |
 | [Linux startup](app/src/main.rs) | Select the X11 graphics driver before the standalone app starts threads | Native plug-in windows follow their host's event loop |
 
 Review the contracts on unsafe declarations as well. In particular, the
@@ -207,9 +232,24 @@ independently and links no rsMeter product code. It uses
 `airwindows-host-kit` for native windows, module loading and Mac bundle
 checks, including all five property lists and the AUv3 extension.
 Omit `--gui` for a headless audio and state check.
-On Linux use `xvfb-run -a -s "-screen 0 1280x800x24"` before the command
+On Linux use `xvfb-run -a -s "-noreset -screen 0 1280x800x24"` before the command
 for a virtual X11 display. The X11 tests check visible pixels and updates
 after processing as well as attachment, resize and reopening.
+Both Linux CI hosts set `RSAIRWINDOWS_XVFB_DRAG=1` to click Hold, Reset,
+the plot and Resume and verify the painted control state. Only enable this
+inside a private Xvfb session. The check moves the pointer on that display.
+
+The [LV2 probe](validation/src/lv2.rs) uses the public C ABI to load
+the staged library. It checks split, in-place and crossed ports and live
+transport changes. It exercises state with URI mapping at instantiation,
+only during save and restore, and absent altogether. Use `--lv2-info` for
+independent Lilv discovery. Repeat with `--i686` for the 32-bit Linux
+plug-ins. Both 32-bit CI jobs also compare measurements and score with
+the recorded C++ windows, including single and double precision.
+The [Rack SDK host](validation/rack.cpp) exercises the packaged module,
+polyphony, CV and bypass. The [panel check](validation/rack_display.cpp)
+renders measured data and compares pixels in each lane. See the
+[Rack prerequisites](CONTRIBUTING.md#vcv-rack-2).
 
 On macOS, AUv2 registration is local to the validation process. Even the
 headless check resolves the advertised factory through `NSBundle.classNamed`.

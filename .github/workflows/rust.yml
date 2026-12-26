@@ -47,7 +47,7 @@ jobs:
             libxcb-render0-dev libxcb-shm0-dev libxcb-randr0-dev libxcb-xinput-dev
             libxkbfile-dev libwayland-dev libvulkan-dev libegl1-mesa-dev libgl1-mesa-dev
             libudev-dev libssl-dev pkg-config fonts-dejavu-core xvfb xauth
-            mesa-vulkan-drivers libgl1-mesa-dri
+            mesa-vulkan-drivers libgl1-mesa-dri lilv-utils lv2-dev sordi
           )
           if ! dpkg -s "${packages[@]}" >/dev/null 2>&1; then
             sudo apt-get update -qq
@@ -117,22 +117,35 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           cache-workspace-crates: "true"
-      - name: Check platform-specific code
+      - name: Lint platform-specific code
         if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
-        run: |
-          cargo xtask check
-          cargo test --locked --workspace --all-features
-          cargo doc --locked --workspace --all-features --no-deps
+        run: cargo xtask check
+      - name: Test platform-specific code
+        if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
+        run: cargo test --locked --workspace --all-features
+      - name: Check platform-specific API documentation
+        if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
+        run: cargo doc --locked --workspace --all-features --no-deps
       - run: cargo xtask package
       - name: Check the packaged app and native plug-ins
-        if: runner.os != 'Linux'
+        if: runner.os == 'macOS'
         run: cargo xtask verify
+      - name: Check Windows app, plug-ins and editor attachment
+        if: runner.os == 'Windows'
+        run: cargo xtask verify --gui
       - name: Check AUv3 channel layout, preset and render block
         if: runner.os == 'macOS'
         run: cargo run --locked -p rs-meter-auv3 --example auv3_host -- --headless
       - name: Check the packaged app, native plug-ins, X11 pixels and redraws
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1280x800x24" cargo xtask verify --gui
+        env:
+          RSAIRWINDOWS_XVFB_DRAG: "1"
+        run: |
+          lv2_validate dist/rsMeter.lv2/*.ttl
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
+          install -d -m 700 "$XDG_RUNTIME_DIR"
+          # Keep the X server alive between the last detach and the next format.
+          xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo xtask verify --gui --lv2-info
       - name: Archive the tested app and plug-ins with permissions and notices
         if: github.event_name == 'workflow_dispatch'
         run: cargo xtask archive
@@ -154,18 +167,140 @@ jobs:
     timeout-minutes: 60
     steps: *native-steps
 
+  # The native build tool stages only plug-ins here. The test host itself
+  # runs as x86 and loads the files from the separate i686 distribution.
+  build-i686:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps: &i686-steps
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare Linux multilib and a 32-bit software renderer
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add i686-unknown-linux-gnu
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-multilib lilv-utils lv2-dev sordi xvfb xauth fonts-dejavu-core \
+            libx11-xcb1:i386 libxkbcommon-x11-0:i386 libxcb-cursor0:i386 libxcb-shape0:i386 \
+            libxcb-xfixes0:i386 libxcb-randr0:i386 libxcb-xinput0:i386 libxkbfile1:i386 \
+            libfontconfig1:i386 libegl1:i386 libegl-mesa0:i386 libgl1:i386 libgl1-mesa-dri:i386 libgles2:i386
+      - name: Prepare the 32-bit Windows toolchain
+        if: runner.os == 'Windows'
+        run: rustup target add i686-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: i686
+          cache-workspace-crates: "true"
+      - name: Stamp the x86 plug-ins with the rsMeter build number
+        run: cargo xtask release --stamp
+      - run: cargo xtask package --i686
+      - name: Compare the x86 analyzer and display with Meter's reference windows
+        if: runner.os == 'Windows'
+        run: cargo test --locked --release --target i686-pc-windows-msvc -p rs-meter -p rs-meter-plot --tests
+      - name: Load 32-bit CLAP, VST3 and LV2, including X11 paint and transport checks
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "true"
+          RSAIRWINDOWS_XVFB_DRAG: "1"
+        run: |
+          lv2_validate dist/i686/rsMeter.lv2/*.ttl
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
+          install -d -m 700 "$XDG_RUNTIME_DIR"
+          cargo test --locked --release --target i686-unknown-linux-gnu -p rs-meter -p rs-meter-plot -p rs-meter-lv2 --tests
+          xvfb-run -a -s "-noreset -screen 0 1280x800x24" cargo xtask verify --i686 --gui --lv2-info
+      - name: Load 32-bit CLAP and VST3 with Win32 parents
+        if: runner.os == 'Windows'
+        run: cargo xtask verify --i686 --gui
+      - name: Archive verified x86 plug-ins
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo xtask archive --i686
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/i686/rsMeter-*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  build-i686-windows:
+    continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps: *i686-steps
+
+  rack-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SDK: lin-x64
+      CHECKSUM: 420da2452def7b195f98e3a0650c35f1e0f058a98a71840b4347d3d203618532
+    steps: &rack-steps
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the Linux SDK host and display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends jq rsync zstd libgl-dev libasound2-dev \
+            libjack-jackd2-0 libpulse0 libx11-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev \
+            xvfb xauth fonts-dejavu-core libgl1-mesa-dri
+      - name: Fetch and verify Rack SDK 2.6.6
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --proto '=https' --retry 2 \
+            "https://vcvrack.com/downloads/Rack-SDK-2.6.6-$SDK.zip" -o rack.zip
+          echo "$CHECKSUM  rack.zip" | shasum -a 256 --check
+          unzip -q rack.zip
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: rack
+          cache-workspace-crates: "true"
+      - name: Package the module, load it through the SDK and render its meter
+        run: |
+          export RACK_DIR="$RUNNER_TEMP/Rack-SDK"
+          cargo xtask release --stamp
+          cargo xtask package rack
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export RACK_DISPLAY_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+            xvfb-run -a cargo xtask verify rack
+          else
+            export RACK_DISPLAY_FONT=/System/Library/Fonts/Supplemental/Arial.ttf
+            cargo xtask verify rack
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/rsMeter-*.vcvplugin
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  rack-macos:
+    continue-on-error: ${{ github.event_name != 'workflow_dispatch' }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      SDK: mac-arm64
+      CHECKSUM: 29414e52417992cbafa47e30f947c3c0c7a34e5c424bb83c5a0af8c24840481f
+    steps: *rack-steps
+
   verify-linux:
     if: always()
-    needs: [checks, docs, tests, build]
+    needs: [checks, docs, tests, build, build-i686, rack-linux]
     runs-on: ubuntu-latest
     steps:
       - name: Require every Linux job scheduled for this event
         env:
-          BUILD: ${{ needs.build.result }}
+          BUILDS: ${{ needs.build.result }} ${{ needs.build-i686.result }} ${{ needs.rack-linux.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            RESULTS="$BUILD"
+            RESULTS="$BUILDS"
           fi
           [[ -n "$RESULTS" ]] || exit 1
           for result in $RESULTS; do
