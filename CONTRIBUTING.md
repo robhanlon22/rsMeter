@@ -211,8 +211,8 @@ C++ reference and recorded measurements unchanged.
 
 Record changes to the analyzer, score, display, and adapters in the
 [porting notes](PORTING.md). For a behavior change, add a regression test,
-update the [changelog](CHANGELOG.md), and coordinate changes to the
-[Meter guide](https://robhanlon22.github.io/rsAirwindows/meter/) with rsAirwindows.
+update the [changelog](CHANGELOG.md), and revise the
+[Meter guide](#edit-the-meter-guide) in the same pull request.
 
 ## Documentation and shared crates
 
@@ -230,14 +230,39 @@ node site/verify.mjs
 
 The [site entry](site/index.html) points to the shared manual. The check
 verifies the entry, README links, screenshot URL, and four analyzer API
-links against the staged pages. The manual and its examples live in
-rsAirwindows.
+links against the staged pages.
 
 Pin all rsAirwindows crates in [Cargo.toml](Cargo.toml) to the same full
 commit. Refresh `Cargo.lock` and the
 [dependency notices](PORTING.md#updating-dependency-notices), then check
 each affected format. `cargo tree --locked -p rs-meter --edges normal`
 should print only `rs-meter`.
+
+### Edit the Meter guide
+
+The [published manual](https://robhanlon22.github.io/rsAirwindows/meter/)
+uses four Markdown files from this repository. Edit the
+[sweep and controls](docs/manual/index.md), [setup](docs/manual/start.md),
+[Rack patch](docs/manual/rack.md), or [developer guide](docs/manual/developers.md).
+Keep the heading IDs and standalone HTML comments. They preserve links
+and mark where the shared setup instructions belong.
+
+The [shared manual project](https://github.com/robhanlon22/rsAirwindowsDocs)
+selects a released version of rsMeter for the site. You can build, test,
+and release rsMeter independently.
+
+To refresh the [screenshot](docs/manual/rsMeter.png), run the editor
+host on a Mac with a 2× display.
+
+```sh
+mkdir -p target/previews
+cargo run --locked -p rs-meter-editor --example host -- target/previews
+```
+
+Open `target/previews/host.png`. Check the four falling Zero cross traces,
+rising peaks, and striped cursor. Copy the 2,560 × 1,440 image to
+`docs/manual/rsMeter.png` and check the alt text in both the guide and
+the [README](README.md).
 
 ## Numbered builds
 

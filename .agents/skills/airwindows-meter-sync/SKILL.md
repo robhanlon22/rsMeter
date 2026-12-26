@@ -64,14 +64,14 @@ git -C "$suite" merge-base --is-ancestor "$suite_base" "$suite_head" &&
 git -C "$suite" log --oneline "$suite_base..$suite_head"
 ```
 
-Inspect the shared crates, workspace dependencies, and Meter guide at both
-commits. Follow any moved paths or new dependencies through the manifests.
-For a selected update, verify the candidate is on public `main`.
+Inspect the shared crates and workspace dependencies at both commits.
+Follow any moved paths or new dependencies through the manifests. For a
+selected update, verify the candidate is on public `main`.
 
 ```sh
 git -C "$suite" diff --no-renames "$suite_base" "$suite_head" -- \
   Cargo.toml Cargo.lock rust-toolchain.toml build host-kit packaging/core gpui \
-  au/core auv3/core clap/core lv2/core vst3/core site/src/pages/meter site/public/meter
+  au/core auv3/core clap/core lv2/core vst3/core
 ```
 
 Review the [shared boundaries](../../../PORTING.md#unsafe-boundaries) and
@@ -136,10 +136,12 @@ processing. Keep format-specific unsafe code outside the analyzer.
 - Check AUv2 and the [AUv3 host](../../../PORTING.md#exercise-the-mac-editor-and-auv3) separately. Check [Rack 2](../../../CONTRIBUTING.md#vcv-rack-2) for module or SDK packaging changes.
 - Keep expected identities independent in the test host. Rehearse rsMeter’s [numbered build](../../../CONTRIBUTING.md#numbered-builds) with `cargo xtask release` on committed `HEAD`. Leave the workspace at `0.0.0` and INSTALL.txt at `rsMeter 0`.
 
-Update the README, installation instructions, and changelog for observable
-changes. Coordinate [Meter guide](https://robhanlon22.github.io/rsAirwindows/meter/)
-updates with rsAirwindows. Report both applicable revision pairs, behavior
-changes, intentional differences, tests, and anything unverified.
+For observable changes, update the README, installation instructions,
+changelog, and [Meter guide](../../../docs/manual/) in this repository.
+Follow the [guide and screenshot instructions](../../../CONTRIBUTING.md#edit-the-meter-guide).
+The shared manual takes its content from a released rsMeter revision.
+Report both applicable revision pairs, behavior changes, intentional
+differences, tests, and anything unverified.
 
 When publication is requested, use one PR. If it carries Meter ancestry,
 use a **regular merge commit** after checks pass. Fetch merged main and
