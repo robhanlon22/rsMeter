@@ -73,7 +73,11 @@ fn spec(id: u32, scope: u32, elem: u32) -> Result<(u32, bool), i32> {
     let (size, write) = match (id, scope) {
         (au::kAudioUnitProperty_PresentPreset, GLOBAL) => (size_of::<AUPreset>(), true),
         (au::kAudioUnitProperty_ClassInfo, GLOBAL) => (size_of::<*const CFType>(), true),
-        (au::kAudioUnitProperty_MakeConnection, INPUT) => (size_of::<AudioUnitConnection>(), true),
+        // As in Apple's AUBase, a host can install bus zero's input source
+        // on either input or global scope. Other properties keep their own scopes.
+        (au::kAudioUnitProperty_MakeConnection, INPUT | GLOBAL) => {
+            (size_of::<AudioUnitConnection>(), true)
+        }
         (au::kAudioUnitProperty_SampleRate, INPUT | OUTPUT) => (size_of::<f64>(), true),
         (au::kAudioUnitProperty_ParameterList, _) => (0, false),
         (au::kAudioUnitProperty_CocoaUI, GLOBAL) => (size_of::<AudioUnitCocoaViewInfo>(), false),
@@ -95,7 +99,7 @@ fn spec(id: u32, scope: u32, elem: u32) -> Result<(u32, bool), i32> {
         )
         | (au::kAudioUnitProperty_ShouldAllocateBuffer, INPUT | OUTPUT) => (size_of::<u32>(), true),
         (au::kAudioUnitProperty_LastRenderError, GLOBAL) => (size_of::<i32>(), false),
-        (au::kAudioUnitProperty_SetRenderCallback, INPUT) => (size_of::<Callback>(), true),
+        (au::kAudioUnitProperty_SetRenderCallback, INPUT | GLOBAL) => (size_of::<Callback>(), true),
         _ => return Err(au::kAudioUnitErr_InvalidProperty),
     };
     Ok((u32::try_from(size).map_err(|_| INVALID)?, write))

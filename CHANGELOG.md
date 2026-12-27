@@ -7,6 +7,10 @@ numbers from those checkouts.
 
 ## Unreleased
 
+- AUv2 accepts input callbacks and connections on global or input scope.
+  On smaller displays the editor opens with room for the host and
+  remembers the size you choose.
+
 - The plot follows the window appearance, even on Hold. The score and
   buttons move beside or below the signal. At compact sizes they replace
   the scale. Press Tab to reach Hold and Reset, then Enter or Space to
