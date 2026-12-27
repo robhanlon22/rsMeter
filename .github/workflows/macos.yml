@@ -1,0 +1,91 @@
+name: macOS
+
+# Report real failures independently. The Rust workflow also calls this
+# workflow for manual distribution builds, where every platform must pass.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  scope:
+    uses: robhanlon22/rsAirwindows/.github/workflows/changes.yml@v682
+
+  desktop:
+    needs: scope
+    if: needs.scope.outputs.prose == 'false'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: cargo xtask release --stamp
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          cache-workspace-crates: "true"
+      - name: Check platform-specific code
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          cargo xtask check
+          cargo test --locked --workspace --all-features
+          cargo doc --locked --workspace --all-features --no-deps
+      - run: cargo xtask package
+      - name: Verify the app and packaged plug-ins
+        run: cargo xtask verify
+      - name: Check AUv3 channel layout, preset and render block
+        run: cargo run --locked -p rs-meter-auv3 --example auv3_host -- --headless
+      - name: Archive the tested app and plug-ins with permissions and notices
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo xtask archive
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/rsMeter-*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  rack:
+    needs: scope
+    if: needs.scope.outputs.prose == 'false'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: robhanlon22/rsAirwindows/.github/actions/setup-rack@v682
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: rack
+          cache-workspace-crates: "true"
+      - name: Load the module through the SDK and render the meter
+        env:
+          RACK_DISPLAY_FONT: /System/Library/Fonts/Supplemental/Arial.ttf
+        run: |
+          cargo xtask release --stamp
+          cargo xtask package rack
+          cargo xtask verify rack
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/rsMeter-*.vcvplugin
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

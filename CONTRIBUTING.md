@@ -181,8 +181,8 @@ command.
 Use Apple silicon or x86-64 Linux, the matching
 [Rack SDK](https://vcvrack.com/manual/Building) (CI uses 2.6.6),
 GNU Make, a C++17 compiler, jq, rsync, and zstd. On Linux, install the
-audio and display libraries listed in the `rack-linux` job of the
-[Rust workflow](.github/workflows/rust.yml).
+audio and display libraries listed in the
+[Rack setup action](https://github.com/robhanlon22/rsAirwindows/blob/main/.github/actions/setup-rack/action.yml).
 
 Set `RACK_DIR` to the extracted SDK folder containing `plugin.mk`. For
 example, with the SDK in `~/Rack-SDK`, run the following commands.
@@ -281,8 +281,9 @@ first-parent commits on this repository’s `main` branch.
 
 Run `cargo xtask release` in a full clone to rehearse the source archive
 and check its lockfile. It uses committed `HEAD`, so commit the files you
-intend to test first. Native CI uses `--stamp` in disposable checkouts to
-rewrite the manifest, lockfile, and installation heading in place.
+intend to test first. Native builds and the API documentation job use
+`cargo xtask release --stamp` in disposable checkouts to rewrite the
+manifest, lockfile, and installation heading in place.
 
 For a local desktop archive, run `cargo xtask archive` after packaging
 and verifying the complete optimized set. Use `cargo xtask archive --i686`
@@ -298,12 +299,29 @@ the tests you ran. For optional local hooks, set up
 `pre-commit install --install-hooks --allow-missing-config` and run
 `pre-commit run --all-files`.
 
-The [Rust workflow](.github/workflows/rust.yml) combines lint, docs,
-tests, both Linux host widths, and the Rack SDK checks in `verify-linux`.
-That check and [CodeQL](.github/workflows/codeql.yml) are required.
-Windows and macOS run alongside Linux. A manual run requires all platform
-builds. On a push to `main`, both required checks gate Pages deployment
-and the immutable source release through `cargo xtask release --publish`.
+Merging and publishing require [CodeQL](.github/workflows/codeql.yml)
+and `verify`. The [Rust workflow](.github/workflows/rust.yml) checks
+workflow pins, lint, release rehearsal, guides, Rustdoc and the workspace
+tests. It loads the plug-ins on Linux and Windows at both widths and
+checks Rack on 64-bit Linux. Pull requests limited to
+[project and guide Markdown](https://github.com/robhanlon22/rsAirwindows/blob/main/.github/workflows/changes.yml)
+keep the checks and documentation jobs and skip native builds and workspace
+tests. CodeQL also runs weekly.
+
+The [macOS workflow](.github/workflows/macos.yml) reports desktop and
+Rack results independently. A missing Mac runner leaves coverage
+unconfirmed without blocking a source release. A manual Rust run requires
+all three platforms and retains the tested distribution archives.
+
+Every push to `main` runs the complete verification matrix. After the
+required checks pass, `cargo xtask release --publish` publishes the
+immutable source archive. Pages deploys the Rust API with the same build
+number and skips builds superseded by a newer release.
+
+The [guide check](https://github.com/robhanlon22/rsAirwindowsDocs#check-one-product)
+uses the shared manual parser. The change filter and Rack SDK setup come
+from rsAirwindows. Update the workflow references and their locks together
+when those checks change. The Rust dependencies use separate pins.
 
 For workflow changes, install the [lock extension](https://github.com/github/gh-actions-lock)
 with `gh extension install github/gh-actions-lock`. Run `gh actions-lock`
