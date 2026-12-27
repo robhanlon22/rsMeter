@@ -29,6 +29,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # Resolve the pinned suite and registry crates before extraction. If
+      # Cargo cannot load the workspace, CodeQL can fall back to syntax only.
+      - name: Resolve the locked Rust workspace
+        if: matrix.language == 'rust'
+        run: cargo metadata --locked --all-features --format-version 1 > /dev/null
       - uses: github/codeql-action/init@v4.39.7
         with:
           languages: ${{ matrix.language }}
