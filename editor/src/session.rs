@@ -89,19 +89,26 @@ impl Session {
         Self {
             monitor,
             preferences: Arc::new(Preferences {
-                size: AtomicU64::new(EditorSize::default().packed()),
+                // Zero cannot represent a valid editor size.
+                size: AtomicU64::new(0),
                 accent: AtomicU32::new(0),
             }),
         }
     }
 
-    /// Last requested dimensions, initially 1280 × 720.
-    pub fn size(&self) -> EditorSize {
+    /// Last accepted or restored size, including an explicit default size.
+    /// A new session has no preference until the host sets or restores one.
+    pub fn saved_size(&self) -> Option<EditorSize> {
         let bits = self.preferences.size.load(Relaxed);
-        EditorSize {
+        (bits != 0).then_some(EditorSize {
             width: (bits >> 32) as u32,
             height: bits as u32,
-        }
+        })
+    }
+
+    /// Last requested dimensions, initially 1280 × 720.
+    pub fn size(&self) -> EditorSize {
+        self.saved_size().unwrap_or_default()
     }
 
     /// Remember the size after [clamping both dimensions](EditorSize::constrained).
@@ -159,6 +166,10 @@ mod tests {
     fn state_round_trips_atomically_and_rejects_invalid_sizes() {
         let session = Session::new(Meter::default().monitor());
         let saved = session.state();
+        assert_eq!(session.saved_size(), None);
+        session.set_size(EditorSize::default());
+        assert_eq!(session.saved_size(), Some(EditorSize::default()));
+        assert_eq!(session.state(), saved);
         session.set_size(EditorSize::MIN);
         for bytes in [&saved[1..], &saved[..11], b"RSM1\0\0\0\0\0\0\0\0"] {
             assert_eq!(session.restore(bytes), None);
@@ -166,5 +177,6 @@ mod tests {
         }
         assert_eq!(session.restore(&saved), Some(EditorSize::default()));
         assert_eq!(session.size(), EditorSize::default());
+        assert_eq!(session.saved_size(), Some(EditorSize::default()));
     }
 }

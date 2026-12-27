@@ -134,13 +134,11 @@ fn create_view(key: usize, preferred: NSSize) -> Option<Retained<NSView>> {
     let main = MainThreadMarker::new()?;
     let session = SESSIONS.lock().ok()?.get(&key)?.clone();
     let points = |size: EditorSize| NSSize::new(size.width.into(), size.height.into());
-    let natural = EditorSize::default();
-    let saved = session.size();
     let fitted = airwindows_au_core::opening_size(
         main,
-        points(natural),
+        points(EditorSize::default()),
         preferred,
-        (saved != natural).then(|| points(saved)),
+        session.saved_size().map(points),
     );
     let frame = NSRect::new(NSPoint::ZERO, points(editor_size(fitted)));
     let object = RSMeterHostView::alloc(main).set_ivars(ViewState {

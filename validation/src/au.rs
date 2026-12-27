@@ -214,6 +214,11 @@ impl Unit {
                 unsafe { msg_send![&*factory, uiViewForAudioUnit: self.0, withSize: hint] };
             view.context("AU did not create a view")
         };
+        // SAFETY: ClassInfo transfers one retained property list. A fresh
+        // session serializes the editor's default dimensions.
+        let state: NonNull<CFType> = unsafe { self.get(au::kAudioUnitProperty_ClassInfo)? };
+        // SAFETY: Balance the transferred retain after restoring the state.
+        let _saved = unsafe { CFRetained::from_raw(state) };
         // Measuring an unattached view must not change the next opening.
         let probe = create(NSSize::ZERO)?;
         probe.setFrameSize(NSSize::new(1100., 700.));
@@ -239,12 +244,24 @@ impl Unit {
             parent.detached()?;
             parent.resize(wanted.width, wanted.height);
         }
+        // SAFETY: The retained ClassInfo from this same instance is still live.
+        unsafe { self.set(au::kAudioUnitProperty_ClassInfo, 0, &state)? };
+        let restored = create(NSSize::ZERO)?.frame().size;
+        let hinted = create(NSSize::new(160., 80.))?.frame().size;
+        ensure!(
+            restored == hinted,
+            "host hint replaced saved size {restored:?} with {hinted:?}"
+        );
         Ok(())
     }
 }
 
 pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     let unit = Unit::open(path)?;
+    let factory = unit.cocoa_factory(path)?;
+    if gui {
+        unit.view(factory)?;
+    }
     // SAFETY: These types correspond to the indicated global SDK properties.
     // ClassInfo transfers one retained property list to the caller.
     unsafe {
@@ -266,10 +283,6 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
             unit.render(rate, double)?.map(|c| c.map(f64::to_bits))
                 == double.map(|c| c.map(f64::to_bits))
         );
-    }
-    let factory = unit.cocoa_factory(path)?;
-    if gui {
-        unit.view(factory)?;
     }
     // SAFETY: This trusted, uninitialized meter is idle and passes stereo
     // audio through unchanged. The unit drops immediately after the check.
