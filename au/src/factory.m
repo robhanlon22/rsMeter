@@ -3,7 +3,7 @@
 #import <AppKit/NSView.h>
 #import <AudioToolbox/AUCocoaUIView.h>
 
-extern NSView *rsMeterCreateCocoaView(AudioUnit unit) NS_RETURNS_RETAINED;
+extern NSView *rsMeterCreateCocoaView(AudioUnit unit, NSSize preferredSize) NS_RETURNS_RETAINED;
 
 @interface RSMeterCocoaFactory : NSObject <AUCocoaUIBase>
 @end
@@ -13,6 +13,6 @@ extern NSView *rsMeterCreateCocoaView(AudioUnit unit) NS_RETURNS_RETAINED;
 - (NSString *)description { return @"rsMeter"; }
 
 - (NSView *)uiViewForAudioUnit:(AudioUnit)unit withSize:(NSSize)preferredSize {
-    return rsMeterCreateCocoaView(unit);
+    return rsMeterCreateCocoaView(unit, preferredSize);
 }
 @end

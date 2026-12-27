@@ -208,27 +208,60 @@ impl Unit {
         // SAFETY: The registered class implements AUCocoaUIBase and returns a
         // retained NSObject from new. The unit remains live for every view.
         let factory: Retained<NSObject> = unsafe { msg_send![class, new] };
-        for _ in 0..2 {
-            let wanted = NSSize::new(640., 360.);
+        let create = |hint: NSSize| {
             // SAFETY: The Cocoa factory accepts this AudioUnit and a by-value NSSize.
             let view: Option<Retained<NSView>> =
-                unsafe { msg_send![&*factory, uiViewForAudioUnit: self.0, withSize: wanted] };
-            let view = view.context("AU did not create a view")?;
+                unsafe { msg_send![&*factory, uiViewForAudioUnit: self.0, withSize: hint] };
+            view.context("AU did not create a view")
+        };
+        // SAFETY: ClassInfo transfers one retained property list. A fresh
+        // session serializes the editor's default dimensions.
+        let state: NonNull<CFType> = unsafe { self.get(au::kAudioUnitProperty_ClassInfo)? };
+        // SAFETY: Balance the transferred retain after restoring the state.
+        let _saved = unsafe { CFRetained::from_raw(state) };
+        // Measuring an unattached view must not change the next opening.
+        let probe = create(NSSize::ZERO)?;
+        probe.setFrameSize(NSSize::new(1100., 700.));
+        drop(probe);
+        let wanted = NSSize::new(640., 360.);
+        let resized = NSSize::new(480., 315.);
+        for (hint, limit) in [(wanted, wanted), (NSSize::ZERO, resized)] {
+            let view = create(hint)?;
+            let initial = view.frame().size;
+            ensure!(
+                initial.width > 0.
+                    && initial.height > 0.
+                    && initial.width <= limit.width
+                    && initial.height <= limit.height,
+                "unexpected AU editor size {initial:?} for limit {limit:?}"
+            );
             view.setFrameSize(wanted);
             parent.parent().addSubview(&view);
             parent.verify(&view)?;
-            parent.resize(480., 315.);
+            parent.resize(resized.width, resized.height);
             parent.verify(&view)?;
             view.removeFromSuperview();
             parent.detached()?;
-            parent.resize(640., 360.);
+            parent.resize(wanted.width, wanted.height);
         }
+        // SAFETY: The retained ClassInfo from this same instance is still live.
+        unsafe { self.set(au::kAudioUnitProperty_ClassInfo, 0, &state)? };
+        let restored = create(NSSize::ZERO)?.frame().size;
+        let hinted = create(NSSize::new(160., 80.))?.frame().size;
+        ensure!(
+            restored == hinted,
+            "host hint replaced saved size {restored:?} with {hinted:?}"
+        );
         Ok(())
     }
 }
 
 pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
     let unit = Unit::open(path)?;
+    let factory = unit.cocoa_factory(path)?;
+    if gui {
+        unit.view(factory)?;
+    }
     // SAFETY: These types correspond to the indicated global SDK properties.
     // ClassInfo transfers one retained property list to the caller.
     unsafe {
@@ -251,12 +284,11 @@ pub(super) fn check(path: &Path, gui: bool) -> Result<()> {
                 == double.map(|c| c.map(f64::to_bits))
         );
     }
-    let factory = unit.cocoa_factory(path)?;
-    if gui {
-        unit.view(factory)?;
-    }
+    // SAFETY: This trusted, uninitialized meter is idle and passes stereo
+    // audio through unchanged. The unit drops immediately after the check.
+    unsafe { airwindows_host_kit::check_au_passthrough(unit.0) }?;
     println!(
-        "AU passed at {} rates in both precisions. Window checks {gui}",
+        "AU passed at {} rates in both precisions and both input callback scopes. Window checks {gui}",
         RATES.len()
     );
     Ok(())

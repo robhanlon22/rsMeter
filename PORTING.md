@@ -249,7 +249,9 @@ visible globally yet absent from the bundle. The [Objective-C factory](au/src/fa
 puts the class in the component executable. The [build script](au/build.rs)
 selects the SDK’s opaque AudioUnit type so both languages agree on the
 method signature. The factory creates a [Rust view](au/src/view.rs)
-for the requested unit.
+for the requested unit. On first opening it fits the host’s size hint
+or the default size to the screen’s visible area in points. Measuring a
+view before attaching it leaves the session size alone.
 
 **LV2** exposes left and right inputs on ports 0 and 1, outputs on 2 and
 3, and an optional [time port](lv2/src/timeline.rs) on 4. It accepts
@@ -297,7 +299,9 @@ Review both sides of the boundary when changing that pin.
 | [Rack](rack/src) | [SDK bridge](rack/src/bridge.cpp), control voltages, and separate [engine and display handles](rack/src/abi.rs) | `airwindows-packaging` builds and verifies the SDK archive. |
 | [Linux startup](app/src/main.rs) | Set driver selection before starting standalone threads | `airwindows-gpui` manages embedded windows in the host event loop. |
 
-AUv2 copies both inputs before writing either output. It releases the
+AUv2 accepts a render callback or upstream connection on input or global
+scope for bus zero. Hosts can request unit-owned output with empty plane
+headers. AUv2 copies both inputs before writing either output. It releases the
 output headers before asking the host for transport and measures its own
 copy. Repeated renders at a cached timestamp reuse the output and silence
 flag without advancing the analyzer twice. The AUv3 transport block can
@@ -375,8 +379,10 @@ before testing in a DAW.
   Follow the [Rack setup](CONTRIBUTING.md#vcv-rack-2) to enable it.
 - **macOS** — The host checks five bundle property lists including the
   embedded extension. AUv2 registration is process-local. Even headless,
-  the host resolves the factory with `NSBundle.classNamed`. With `--gui`
-  it creates two views and checks the Metal surface before and after resize.
+  the host resolves the factory with `NSBundle.classNamed` and pulls
+  128-frame blocks at 48 kHz through both callback scopes. A silent block
+  must give way to exact stereo samples. With `--gui` it measures a spare
+  view, then checks the Metal surface on attach, resize and reopen.
 
 ### Exercise the Mac editor and AUv3
 

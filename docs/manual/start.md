@@ -50,6 +50,9 @@ Insert it on a stereo track and start playback. Click the plot to hold
 the sweep. The audio should continue unchanged. Double-click to clear
 the sweep and score and follow playback again.
 
+The AUv2 editor fits the available screen on first use. Resize it in
+your host to keep that size when you reopen the window.
+
 <!-- i686 -->
 
 <h3 id="rack">VCV Rack 2</h3>

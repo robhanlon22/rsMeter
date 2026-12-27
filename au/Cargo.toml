@@ -20,7 +20,7 @@ cc = "1"
 allocation-counter.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-airwindows-au-core.workspace = true
+airwindows-au-core = { workspace = true, features = ["cocoa"] }
 rs-meter.workspace = true
 rs-meter-editor.workspace = true
 raw-window-handle.workspace = true
