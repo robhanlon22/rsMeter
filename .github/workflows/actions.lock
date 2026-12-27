@@ -6,12 +6,20 @@ workflows:
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.7'
+    '.github/workflows/macos.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'robhanlon22/rsairwindows@v682'
+        - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/rust.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
+        - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'actions/upload-pages-artifact@v5.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
+        - 'robhanlon22/rsairwindows@v682'
+        - 'robhanlon22/rsairwindowsdocs@v7'
         - 'swatinem/rust-cache@v2.9.3'
 dependencies:
     'actions/checkout@v7.0.1':
@@ -24,6 +32,11 @@ dependencies:
         commit: 'sha1-368f82528645a54fb793d4d04e342629a3f51346'
         owner_id: 44036562
         repo_id: 438112499
+    'actions/setup-node@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        owner_id: 44036562
+        repo_id: 189476904
     'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a':
         ref: 'v7.0.1'
         commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
@@ -51,6 +64,16 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
+    'robhanlon22/rsairwindows@v682':
+        ref: 'v682'
+        commit: 'sha1-f759d7e1e5393fc89c1529491565da5ebaeb3655'
+        owner_id: 69870
+        repo_id: 1496817762
+    'robhanlon22/rsairwindowsdocs@v7':
+        ref: 'v7'
+        commit: 'sha1-8df0bf6b71f109730f59734bd4543f9c4169ac1b'
+        owner_id: 69870
+        repo_id: 1512305024
     'swatinem/rust-cache@v2.9.3':
         ref: 'v2.9.3'
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
