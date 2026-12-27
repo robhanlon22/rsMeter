@@ -1,11 +1,20 @@
 //! The app and desktop plug-ins use the same GPUI entity.
 use crate::Session;
-use crate::plot::{self, BLUE, FACE, INK, ORANGE};
+use crate::plot;
+use airwindows_gpui::Palette;
 use gpui::{
-    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, PathBuilder, Render, Role,
-    Window, canvas, div, point, prelude::*, px, rgb,
+    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, Render, Role, Window,
+    canvas, div, prelude::*, px, rgb,
 };
-use rs_meter_plot::{PAPER, Sweep, TICKS, directions};
+use rs_meter_plot::{Paper, Sweep, TICKS, directions};
+
+const CONTROL_ROW: f32 = 34.;
+
+enum Controls {
+    BelowPlot,
+    BelowScale,
+    Compact { rail: f32, height: f32 },
+}
 
 /// The interactive stereo meter. Poll the model on the UI thread at about 30 Hz.
 #[derive(Debug)]
@@ -77,106 +86,151 @@ impl MeterView {
         }
     }
 
-    fn header(&self, width: f32, height: f32, cx: &Context<'_, Self>) -> Div {
+    fn controls(
+        &self,
+        width: f32,
+        placement: Controls,
+        colors: Palette,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let stacked = matches!(placement, Controls::BelowScale);
         let score = self.sweep.balance().displayed_score();
-        let large = width >= 700.;
         let label = if self.paused { "Resume" } else { "Hold" };
-        let score_value = score.map_or_else(|| "–".to_owned(), |v| v.to_string());
-        let mut row = div()
-            .h(px(height))
-            .w_full()
-            .flex_none()
-            .flex()
-            .items_center()
-            .px(px(if large { 18. } else { 10. }))
-            .gap(px(if large { 14. } else { 8. }))
-            .border_b_1()
-            .border_color(rgb(self.accent.unwrap_or(0xb7baba)))
-            .text_size(px(13.))
-            .font_weight(FontWeight::MEDIUM);
-        if width >= 400. {
-            row = row.child(logo());
-        }
-        row = row.child(
-            div()
-                .text_size(px(if large { 26. } else { 18. }))
-                .font_weight(FontWeight::BOLD)
-                .child(rs_meter::NAME),
-        );
-        if large {
-            row = row.child(separator()).child(
-                div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::NORMAL)
-                    .child(rs_meter::VENDOR),
-            );
-        }
-        row = row.child(div().flex_1());
-        if width >= 480. {
-            row = row.child(div().text_color(rgb(0xd2d6d6)).child("SCORE"));
-        }
-        row = row
-            .child(
-                div()
-                    .w(px(if large { 60. } else { 38. }))
-                    .text_center()
-                    .text_size(px(if large { 25. } else { 18. }))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(ORANGE))
-                    .child(score_value),
-            )
-            .child(div().flex_1());
-        if width >= 600. {
-            row = row
-                .child(
-                    div()
-                        .text_color(rgb(0xb5bdbf))
-                        .child(format!("{} kHz", self.rate as f32 / 1000.)),
-                )
-                .child(separator());
-        }
-        let button = |id, text: &'static str, active| {
+        let value = score.map_or_else(|| "–".to_owned(), |v| v.to_string());
+        let button = |id, text: &'static str, width, held| {
             div()
                 .id(id)
                 .role(Role::Button)
                 .aria_label(text)
-                .tab_stop(true)
+                .tab_index(if id == "transport" { 0 } else { 1 })
                 .cursor_pointer()
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(30.))
-                .px(px(6.))
-                .text_color(rgb(if active { ORANGE } else { INK }))
-                .hover(|style| style.bg(rgb(0x343a3c)))
-                .focus_visible(|style| style.bg(rgb(0x405059)))
-                .active(|style| style.text_color(rgb(BLUE)))
+                .w(px(width))
+                .h(px(28.))
+                .when(held, |el| {
+                    el.bg(rgb(colors.selected))
+                        .text_color(rgb(colors.on_selected))
+                })
+                .hover(move |style| {
+                    if held {
+                        style.underline()
+                    } else {
+                        style.bg(rgb(colors.hover))
+                    }
+                })
+                .focus_visible(move |style| {
+                    style
+                        .border_2()
+                        .border_color(rgb(if held {
+                            colors.on_selected
+                        } else {
+                            colors.focus
+                        }))
+                        .underline()
+                })
+                .active(move |style| style.bg(rgb(colors.button)).text_color(rgb(colors.ink)))
         };
-        row.child(
-            button("transport", label, self.paused)
+        let toggle = |width| {
+            button("transport", label, width, self.paused)
                 .on_click(cx.listener(|view, _, _, cx| view.toggle(cx)))
-                .child(label),
-        )
-        .child(
-            button("reset", "Reset", false)
+                .child(label)
+        };
+        let reset = |width| {
+            button("reset", "Reset", width, false)
                 .on_click(cx.listener(|view, _, _, cx| view.reset(cx)))
-                .child("Reset"),
+                .child("Reset")
+        };
+        // Keep the readout clear of changing signal colors. Both commands
+        // remain directly reachable down to the smallest 160 × 80 view.
+        if let Controls::Compact { rail, height } = placement {
+            let digits = (rail * 0.45).min((height - 48.) * 0.84).max(12.);
+            return div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .w(px(rail))
+                .h_full()
+                .bg(rgb(colors.rail))
+                .font_weight(FontWeight::MEDIUM)
+                .text_size(px(13.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .h(px((height - 48.).min(rail)))
+                        .text_color(rgb(colors.accent))
+                        .text_size(px(digits))
+                        .line_height(px(digits))
+                        .font_weight(FontWeight::BOLD)
+                        .child(value),
+                )
+                .child(toggle(rail).h(px(24.)))
+                .child(reset(rail).h(px(24.)));
+        }
+        let mut panel = div()
+            .w_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .text_size(px(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .when(stacked, |el| el.absolute().bottom_0().flex_col())
+            .when(!stacked, |el| el.h(px(CONTROL_ROW)).px(px(8.)).gap(px(12.)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .when(stacked, |el| el.w_full().justify_between().px(px(9.)))
+                    .when(!stacked, |el| el.gap(px(8.)))
+                    .h(px(22.))
+                    .child(div().text_color(rgb(colors.secondary)).child("Score"))
+                    .child(
+                        div()
+                            .min_w(px(38.))
+                            .text_right()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(colors.accent))
+                            .child(value),
+                    ),
+            );
+        if width >= 400. {
+            panel = panel.child(
+                div()
+                    .when(stacked, |el| el.w_full().pr(px(9.)).text_right())
+                    .text_color(rgb(colors.muted))
+                    .text_size(px(13.))
+                    .line_height(px(16.))
+                    .child(format!("{} kHz", self.rate as f32 / 1000.)),
+            );
+        }
+        panel.when(!stacked, |el| el.child(div().flex_1())).child(
+            div()
+                .flex()
+                .child(toggle(66.).when(stacked, |el| el.pl(px(8.)).justify_start()))
+                .child(reset(52.).when(stacked, |el| el.pr(px(8.)).justify_end())),
         )
     }
 
-    fn scale(&self, height: f32, width: f32) -> Div {
+    fn scale(&self, height: f32, width: f32, colors: Palette) -> Div {
         let mut rail = div()
             .flex_none()
             .relative()
             .w(px(width))
             .h_full()
             .border_r_1()
-            .border_color(rgb(0x767d7e))
+            .border_color(rgb(self.accent.unwrap_or(colors.track)))
+            .bg(rgb(colors.rail))
             .overflow_hidden();
         let tone = self.sweep.tone().unwrap_or([1.; 3]);
-        let text_size = (height / 55.).clamp(10., 14.);
-        let title_size = (height / 48.).clamp(10., 14.);
-        for ((lane, title), change) in [(0., "ZERO CROSS"), (200., "PEAK"), (400., "SLEW")]
+        let text_size = (height / 49.).clamp(11., 15.);
+        let title_size = (height / 46.).clamp(12., 15.);
+        for ((lane, title), change) in [(0., "Zero cross"), (200., "Peak"), (400., "Slew")]
             .into_iter()
             .zip(directions(tone))
         {
@@ -192,7 +246,9 @@ impl MeterView {
                     .top(px(y))
                     .left(px(0.))
                     .w_full()
-                    .when(lane > 0., |el| el.border_t_1().border_color(rgb(0x808687)))
+                    .when(lane > 0., |el| {
+                        el.border_t_1().border_color(rgb(colors.track))
+                    })
                     .pt(px(5.))
                     .px(px(9.))
                     .flex()
@@ -203,7 +259,11 @@ impl MeterView {
                     .child(title)
                     .child(
                         div()
-                            .text_color(rgb(if sign == "+" { BLUE } else { ORANGE }))
+                            .text_color(rgb(if sign == "+" {
+                                colors.accent
+                            } else {
+                                colors.ink
+                            }))
                             .child(sign),
                     ),
             );
@@ -226,7 +286,7 @@ impl MeterView {
                         .right(px(10.))
                         .text_size(px(text_size))
                         .line_height(px(text_size * 1.2))
-                        .text_color(rgb(0xcad0d0))
+                        .text_color(rgb(colors.secondary))
                         .child(label),
                 );
             }
@@ -235,43 +295,42 @@ impl MeterView {
     }
 }
 
-fn separator() -> Div {
-    div().flex_none().w(px(1.)).h(px(20.)).bg(rgb(0xa7aeae))
-}
-
-fn logo() -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        |bounds, _, window, _| {
-            for x in [0., 9., 18.] {
-                let mut path = PathBuilder::fill();
-                let p = |x: f32, y: f32| bounds.origin + point(px(x), px(y));
-                path.move_to(p(x, 19.));
-                path.line_to(p(x + 10., 0.));
-                path.line_to(p(x + 15., 0.));
-                path.line_to(p(x + 5., 19.));
-                path.close();
-                if let Ok(shape) = path.build() {
-                    window.paint_path(shape, rgb(ORANGE));
-                }
-            }
-        },
-    )
-    .flex_none()
-    .w(px(33.))
-    .h(px(19.))
-}
-
 impl Render for MeterView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let colors = Palette::jade(window.appearance());
+        let paper = if colors.dark {
+            Paper::Dark
+        } else {
+            Paper::Light
+        };
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let height = f32::from(viewport.height) - self.footer;
         let compact = height < 250. || width < 310.;
-        let header = if width >= 700. { 52. } else { 40. };
-        let rail = if width >= 700. { 122. } else { 98. };
+        // The last Slew tick with text is at 530/600. When the space below
+        // it fits the controls, the plot can use the full height.
+        let stacked = width >= 600. && height >= 660.;
+        let rail = if compact {
+            (width / 3.).round().clamp(66., 122.)
+        } else if height >= 580. || width >= 700. {
+            122.
+        } else {
+            98.
+        };
         let view = cx.entity();
-        let mut graph = div()
+        let graph = div()
+            .id("meter-history")
+            .role(Role::Image)
+            .aria_label("Zero cross, peak and slew history")
+            .aria_value(format!(
+                "{} at {} Hz. Score {}",
+                if self.paused { "Held" } else { "Running" },
+                self.rate,
+                self.sweep
+                    .balance()
+                    .displayed_score()
+                    .map_or_else(|| "pending".into(), |score| score.to_string())
+            ))
             .flex_1()
             .h_full()
             .relative()
@@ -282,61 +341,54 @@ impl Render for MeterView {
                     |_, _, _| {},
                     move |bounds, _, window, cx| {
                         let sweep = &view.read(cx).sweep;
-                        plot::paint(window, bounds, sweep, compact);
+                        plot::paint(window, bounds, sweep, compact, paper);
                     },
                 )
                 .size_full(),
             );
-        if compact {
-            let value = self.sweep.balance().displayed_score();
-            let tone = self.sweep.tone().map_or(rgb(PAPER), plot::color);
-            let shade = if tone.r * 0.21 + tone.g * 0.72 + tone.b * 0.07 > 0.54 {
-                0x111517
-            } else {
-                INK
-            };
-            if let Some(v) = value {
-                graph = graph.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(rgb(shade))
-                        .text_size(px((height * 0.84).min(width * 0.48)))
-                        .font_weight(FontWeight::BOLD)
-                        .child(v.to_string()),
-                );
-            }
-            if self.paused {
-                graph = graph.child(
-                    div()
-                        .absolute()
-                        .top(px(6.))
-                        .left(px(8.))
-                        .text_color(rgb(shade))
-                        .text_size(px(11.))
-                        .child("HOLD"),
-                );
-            }
-        }
         div()
             .size_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .bg(rgb(FACE))
-            .text_color(rgb(INK))
-            .when(!compact, |el| el.child(self.header(width, header, cx)))
+            .bg(rgb(colors.surface))
+            .text_color(rgb(colors.ink))
             .child(
                 div()
                     .w_full()
                     .flex_1()
                     .flex()
-                    .when(!compact, |el| el.child(self.scale(height - header, rail)))
+                    .when(compact, |el| {
+                        el.child(self.controls(
+                            width,
+                            Controls::Compact { rail, height },
+                            colors,
+                            cx,
+                        ))
+                    })
+                    .when(!compact, |el| {
+                        let plot_height = if stacked {
+                            height
+                        } else {
+                            height - CONTROL_ROW
+                        };
+                        el.child(
+                            self.scale(plot_height, rail, colors)
+                                .when(stacked, |scale| {
+                                    scale.child(self.controls(
+                                        width,
+                                        Controls::BelowScale,
+                                        colors,
+                                        cx,
+                                    ))
+                                }),
+                        )
+                    })
                     .child(graph),
             )
+            .when(!compact && !stacked, |el| {
+                el.child(self.controls(width, Controls::BelowPlot, colors, cx))
+            })
     }
 }
 

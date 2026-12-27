@@ -40,11 +40,14 @@ const RESIZES: [(u16, u16); 2] = [(512, 288), EDITOR];
 // Exclude the changing rate label. This must detect both the first reading at
 // 44.1 kHz and the cleared plot before a full window has elapsed at 192 kHz.
 #[cfg(target_os = "linux")]
-const PLOT: (i16, i16, u16, u16) = (98, 40, 542, 320);
+const PLOT: (i16, i16, u16, u16) = (98, 0, 542, 326);
 
-// Use real pointer events only on CI's private virtual display. The header
-// switches between a white Hold label and an orange Resume label. A hover
-// repaint alone must not count as a successful press.
+// Hold or Resume at the test size. The plot excludes these controls.
+#[cfg(target_os = "linux")]
+const TRANSPORT: (i16, i16, u16, u16) = (514, 329, 66, 28);
+
+// Only CI's private display receives real clicks. Check the held button's
+// filled background independently of the cursor and the hover highlight.
 #[cfg(target_os = "linux")]
 fn verify_controls(window: &Window) -> Result<()> {
     use std::time::{Duration, Instant};
@@ -53,23 +56,26 @@ fn verify_controls(window: &Window) -> Result<()> {
         return Ok(());
     }
     for (control, point, held) in [
-        ("Hold", (555, 20), true),
-        ("Reset", (608, 20), false),
-        ("plot", (330, 225), true),
-        ("Resume", (548, 20), false),
+        ("Hold", (547, 343), true),
+        ("Reset", (606, 343), false),
+        ("plot", (330, 212), true),
+        ("Resume", (547, 343), false),
     ] {
         window.click(point)?;
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            let label = window.plot((511, 0, 68, 39))?;
-            let pixels = label.as_chunks::<4>().0.iter().filter(|&&[b, g, r, _]| {
-                if held {
-                    r > 185 && (75..185).contains(&g) && b < 112 && r - g > 43
-                } else {
-                    r.min(g).min(b) > 192
-                }
-            });
-            if pixels.count() >= 10 {
+            let button = window.plot(TRANSPORT)?;
+            let pixels = button.as_chunks::<4>().0;
+            let jade = pixels
+                .iter()
+                .filter(|&&[b, g, r, _]| g.saturating_sub(r) > 60 && g.saturating_sub(b) > 8)
+                .count();
+            let range = pixels
+                .iter()
+                .map(|p| p[1])
+                .fold((255_u8, 0_u8), |(lo, hi), g| (lo.min(g), hi.max(g)));
+            if range.1.saturating_sub(range.0) > 80 && (if held { jade > 1000 } else { jade < 100 })
+            {
                 break;
             }
             ensure!(Instant::now() < deadline, "{control} did not toggle hold");

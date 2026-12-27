@@ -2,7 +2,7 @@
 //! Rust normalizes only the selected pair from volts to full scale.
 //! The engine and the panel hold separate allocations and share Meter's history.
 use rs_meter::{Meter, Monitor, Precision, Transport};
-use rs_meter_plot::{Quad, Sweep, directions};
+use rs_meter_plot::{Paper, Quad, Sweep, directions};
 
 #[expect(unsafe_code, reason = "Private C ABI for the sibling Rack SDK bridge")]
 mod abi;
@@ -57,6 +57,7 @@ struct Screen {
     monitor: Monitor,
     sweep: Sweep,
     size: [f32; 2],
+    paper: Paper,
     quads: Vec<Quad>,
 }
 
@@ -66,17 +67,19 @@ impl Screen {
             sweep: Sweep::new(&monitor),
             monitor,
             size: [0.; 2],
+            paper: Paper::Dark,
             quads: Vec::new(),
         }
     }
 
-    fn frame(&mut self, width: f32, height: f32) -> Frame {
-        let changed = self.sweep.drain() || self.size != [width, height];
+    fn frame(&mut self, width: f32, height: f32, paper: Paper) -> Frame {
+        let changed = self.sweep.drain() || self.size != [width, height] || self.paper != paper;
         if changed {
             self.size = [width, height];
+            self.paper = paper;
             self.quads.clear();
             self.sweep
-                .paint(width, height, false, |quad| self.quads.push(quad));
+                .paint(width, height, false, paper, |quad| self.quads.push(quad));
         }
         Frame {
             quads: self.quads.as_ptr(),
@@ -117,14 +120,21 @@ mod tests {
             let mut observed = Vec::new();
             reader.drain(|v| observed.extend(v));
             assert_eq!(observed, [expected.expect("one complete window")]);
-            let frame = screen.frame(320., 258.);
+            let frame = screen.frame(320., 258., Paper::Dark);
             assert!(frame.held && frame.changed);
             assert_eq!(frame.rate, rate as u32);
             assert_eq!(screen.sweep.sequence(), 1);
-            let held = screen.frame(320., 258.);
+            let held = screen.frame(320., 258., Paper::Dark);
             assert!(!held.changed);
             assert_eq!(held.quads, frame.quads);
             assert_eq!(held.count, frame.count);
+            let background = screen.quads[0].fill;
+            let light = screen.frame(320., 258., Paper::Light);
+            assert!(light.held && light.changed);
+            assert_eq!((light.count, light.score), (held.count, held.score));
+            assert_ne!(screen.quads[0].fill, background);
+            assert_eq!(screen.sweep.sequence(), 1);
+            assert!(!screen.frame(320., 258., Paper::Light).changed);
         }
     }
 
@@ -136,7 +146,7 @@ mod tests {
             for _ in 0..2400 {
                 audio.sample(rate, Some([1.; 2]), false, false);
             }
-            screen.frame(320., 258.);
+            screen.frame(320., 258., Paper::Dark);
             assert_eq!(screen.sweep.sequence(), u64::from(rate > 0.));
         }
     }
@@ -151,16 +161,16 @@ mod tests {
         for _ in 0..2 * n - 1 {
             audio.sample(48000., Some([1.; 2]), false, false);
         }
-        assert!(screen.frame(320., 258.).changed);
+        assert!(screen.frame(320., 258., Paper::Dark).changed);
         assert_eq!(screen.sweep.sequence(), 1);
         audio.sample(48000., Some([1.; 2]), true, true);
-        assert!(screen.frame(320., 258.).held);
+        assert!(screen.frame(320., 258., Paper::Dark).held);
         assert_eq!(screen.sweep.sequence(), 0);
         for _ in 0..n {
             audio.sample(48000., None, false, false);
         }
         audio.sample(48000., Some([1.; 2]), false, false);
-        let frame = screen.frame(320., 258.);
+        let frame = screen.frame(320., 258., Paper::Dark);
         assert!(!frame.held && !frame.changed);
         assert_eq!(frame.score, -1);
         assert_eq!(screen.sweep.sequence(), 0);

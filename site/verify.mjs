@@ -26,8 +26,20 @@ for (const target of [
 ]) {
   assert(readme.includes(`](${target})`), 'Missing README link ' + target);
 }
-const image = readme.split(/\r?\n/).find((line) => line.startsWith('!['));
-assert(image?.endsWith(`](${guide}rsMeter.png)`), 'Unexpected README screenshot');
+const picture = readme.match(/<picture>[\s\S]*?<\/picture>/)?.[0];
+assert(picture, 'Missing README screenshot');
+const light = 'editor/rsMeter-light.png';
+const dark = 'docs/manual/rsMeter.png';
+const source = picture.match(/<source\b[^>]*>/)?.[0];
+const fallback = picture.match(/<img\b[^>]*>/)?.[0];
+assert(source?.includes('media="(prefers-color-scheme: light)"') && source.includes(`srcset="${light}"`),
+  'Missing light README screenshot');
+assert(fallback?.includes(`src="${dark}"`) && picture.indexOf(source) < picture.indexOf(fallback),
+  'Missing README fallback after the light screenshot');
+assert(fallback.match(/\balt="([^"]*)"/)?.[1].trim(), 'Missing README screenshot description');
+for (const file of [light, dark]) {
+  assert.equal(readFileSync(file).subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'Invalid PNG ' + file);
+}
 
 const index = read(pages + api + 'index.html');
 for (const [name, method] of [

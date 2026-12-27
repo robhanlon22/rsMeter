@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 rs-meter.workspace = true
 rs-meter-editor.workspace = true
+airwindows-gpui.workspace = true
 gpui.workspace = true
 gpui_platform = { version = "0.3", default-features = false, features = ["font-kit", "runtime_shaders", "x11", "wayland"] }
 cpal = "0.18"

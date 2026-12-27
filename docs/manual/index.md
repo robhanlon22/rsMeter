@@ -11,7 +11,7 @@ peak and how sharply it starts. Click the plot to hold that moment.
 
 ![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](rsMeter.png)
 
-Follow a white curve down toward 100 Hz in **Zero cross**. In the same
+Follow the solid trace down toward 100 Hz in **Zero cross**. In the same
 columns below, the peak rises toward −6 dB while the slew drops.
 
 <h2 id="sweep">Read the sweep</h2>
@@ -20,12 +20,18 @@ The cursor advances about every 43 milliseconds. Both channels share a
 column. When the cursor reaches the right edge it overwrites the oldest
 measurements. Widen the editor to see more history.
 
+The trace is dark on light backgrounds and pale on dark backgrounds.
+Read dots in the same column to compare the three measurements.
+Blue marks larger peak dots. For smaller ones, red means the slew
+marker is higher in its lane than the peak marker is in its own.
+The remaining dots are green. Each dot’s height gives its value.
+
 **Zero cross.** Longer gaps between sign changes land lower. Use the
 frequency marks as a guide for simple tones. Several notes playing
 together can produce the same interval.
 
 **Peak.** Each dot marks a channel’s highest absolute sample. Near
-silence, the dots and white trace disappear. Peaks near full scale leave
+silence, the dots and solid trace disappear. Peaks near full scale leave
 red streaks that rise from the bottom of the lane. Lower the level before
 the meter to see them recede.
 
@@ -60,10 +66,14 @@ passes.
 | **Reset** | Click the button or double-click the plot. | Clear the sweep and score. Follow the host transport again. |
 | Window size | Resize the window. | Change the history span. Small windows show a compact score. |
 
-Click anywhere on the plot, including in compact view. If your host
-reports a stopped playhead past the start, the meter pauses automatically.
-A click reverses that behavior. In the plug-in, the audio passes through
-unchanged.
+Look for the score and buttons below the scale or along the bottom
+of the window. In compact view they replace the scale, keeping the
+trace clear. If your host forwards keys, press Tab or Shift+Tab to
+move between buttons. Press Enter or Space to use the focused button.
+
+If your host reports a stopped playhead past the start, the meter pauses
+automatically. A click reverses that behavior. In the plug-in, the audio
+passes through unchanged.
 
 ## Differences from Airwindows Meter
 

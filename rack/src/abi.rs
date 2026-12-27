@@ -1,5 +1,5 @@
 //! Private to the Rack binary. Audio and the UI never borrow the same handle.
-use super::{Audio, Frame, Screen};
+use super::{Audio, Frame, Paper, Screen};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[repr(C)]
@@ -54,12 +54,13 @@ unsafe extern "C" fn rsm_sample(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn rsm_frame(screen: *mut Screen, width: f32, height: f32) -> Frame {
+unsafe extern "C" fn rsm_frame(screen: *mut Screen, width: f32, height: f32, dark: bool) -> Frame {
+    let paper = if dark { Paper::Dark } else { Paper::Light };
     // SAFETY: Only the display thread calls this function, between paints.
     // The returned pointer is borrowed until the next call or destruction.
     let screen = unsafe { screen.as_mut() };
     screen
-        .and_then(|s| catch_unwind(AssertUnwindSafe(|| s.frame(width, height))).ok())
+        .and_then(|s| catch_unwind(AssertUnwindSafe(|| s.frame(width, height, paper))).ok())
         .unwrap_or(Frame {
             score: -1,
             ..Frame::default()

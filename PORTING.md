@@ -116,7 +116,7 @@ continue. The port keeps this 1,280-column scoring cycle at every editor
 size. Resizing changes the visible history only.
 
 Dot intensity sets both the offset and the height of the ribbon mark.
-The rising cursor pulse uses `(64 + animation) × 0.618`. The header
+The rising cursor pulse uses `(64 + animation) × 0.618`. The display
 shows the integer part of scores below 1,000. Meter 0.6.8 floors finite
 scores at 1.45 (displayed as 1) to keep the marker below the top ribbon.
 An undefined or larger score appears as a dash. The separate moving score
@@ -193,10 +193,15 @@ analyzer and mirror a single channel.
   and rectified level line appear only above one plot unit. Slew dots
   keep their measured height, even above the 200-unit lane boundary.
   These drawing rules leave the score and measurements unchanged.
-- The graphite interface replaces JUCE controls, XML skins, and global
-  size preferences. An editor starts at 1,280 × 720 host units and
-  accepts 160 × 80 through 5,150 × 2,880. Below 310 wide or 250 high,
-  the score and color take precedence over the scales.
+- [`Paper`](plot/src/lib.rs) maps dot colors to distinguishable blues,
+  greens and reds for each appearance. Visible dots span at least 1.5
+  logical units around their original centers. The sweep retains the
+  source values and the ribbon uses the measured colors. A theme change
+  redraws the existing columns, including during Hold.
+- The editor starts at 1,280 × 720 host units and accepts 160 × 80
+  through 5,150 × 2,880. Below 310 wide or 250 high, the score and
+  buttons replace the scale. The remaining width sets the visible
+  history span. Resizing leaves the accumulated score intact.
 
 ### Saved state
 
@@ -382,8 +387,9 @@ cargo run --locked -p rs-meter-editor --example host
 cargo run --locked -p rs-meter-auv3 --example auv3_host
 ```
 
-The [editor host](editor/examples/host.rs) clicks the controls and plot,
-hides, resizes, and reopens the window. Append `--` followed by an existing
+The [editor host](editor/examples/host.rs) exercises mouse and keyboard
+controls, switches between light and dark, hides, resizes, and reopens
+the window. Append `--` followed by an existing
 directory to capture that window. The example smooths the square edges
 of the test signal so all three traces fit their lanes. The reference
 comparison uses the original samples.
