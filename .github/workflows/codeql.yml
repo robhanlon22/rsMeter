@@ -29,6 +29,16 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The extractor's older Cargo cannot parse the release trim-paths
+      # option. Use the pinned toolchain directly. A fresh Cargo home keeps
+      # rust-analyzer from preferring the runner's rustup proxy over PATH.
+      - name: Use the workspace toolchain for Rust analysis
+        if: matrix.language == 'rust'
+        run: |
+          sysroot=$(rustc --print sysroot)
+          rustup component add rust-src
+          echo "$sysroot/bin" >> "$GITHUB_PATH"
+          echo "CARGO_HOME=$RUNNER_TEMP/codeql-cargo" >> "$GITHUB_ENV"
       - uses: github/codeql-action/init@v4.39.7
         with:
           languages: ${{ matrix.language }}
