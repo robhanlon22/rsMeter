@@ -1,6 +1,6 @@
 //! Exercise the real X11 UI while the same instance observes the host's timeline.
 use super::{Instance, URI, id};
-use crate::{PLOT, editor_parent};
+use crate::{PLOT, TRANSPORT, editor_parent};
 use anyhow::{Context, Result, ensure};
 use lv2_sys::{
     LV2_ATOM__Float, LV2_ATOM__Long, LV2_ATOM__Object, LV2_ATOM__Sequence, LV2_Atom,
@@ -147,10 +147,9 @@ pub(super) fn check(instance: &Instance<'_>, ui: &LV2UI_Descriptor, path: &CStr)
             }
             let before = window.plot(PLOT)?;
             if first {
-                let header = (0, 0, 640, 39);
-                let running = window.plot(header)?;
+                let running = window.plot(TRANSPORT)?;
                 instance.process(Some(&mut Position::new(0.)))?;
-                window.verify_update(header, &running)?;
+                window.verify_update(TRANSPORT, &running)?;
                 ensure!(
                     window.plot(PLOT)? == before,
                     "stopped transport advanced LV2 measurements"

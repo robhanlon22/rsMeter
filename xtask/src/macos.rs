@@ -2,8 +2,11 @@
 use airwindows_packaging::macos::Desktop;
 use rs_meter::{AU_MANUFACTURER, AU_SUBTYPE, AU_VERSION, AUV3_SUBTYPE, NAME, VENDOR};
 
+mod icon;
+
 pub(super) const PRODUCT: Desktop<'static> = Desktop {
     name: NAME,
+    icon: icon::ICON,
     vendor: VENDOR,
     identifier: "com.github.robhanlon22.rsMeter",
     version: env!("CARGO_PKG_VERSION"),

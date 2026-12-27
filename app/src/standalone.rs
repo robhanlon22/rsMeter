@@ -46,6 +46,11 @@ impl Standalone {
         let monitor = Meter::default().monitor();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        cx.observe_window_appearance(window, |app, _, cx| {
+            app.view.update(cx, |_, cx| cx.notify());
+            cx.notify();
+        })
+        .detach();
         let mut app = Self {
             focus,
             view: cx.new(|_| MeterView::new(Session::new(monitor)).with_footer(FOOTER)),
@@ -118,23 +123,30 @@ impl Standalone {
 }
 
 impl Render for Standalone {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let colors = airwindows_gpui::Palette::jade(window.appearance());
         let button = |id, text: &'static str| {
             div()
                 .id(id)
                 .role(Role::Button)
                 .aria_label(text)
-                .tab_stop(true)
+                .tab_index(if id == "listen" { 2 } else { 3 })
                 .cursor_pointer()
                 .px(px(6.))
                 .h_full()
                 .flex()
                 .flex_none()
                 .items_center()
-                .text_color(rgb(0xf5f2ec))
+                .text_color(rgb(colors.ink))
                 .font_weight(FontWeight::MEDIUM)
-                .hover(|el| el.text_color(rgb(0x80d4f3)))
-                .focus_visible(|el| el.bg(rgb(0x405059)))
+                .hover(move |el| el.text_color(rgb(colors.accent)))
+                .focus_visible(move |el| {
+                    el.bg(rgb(colors.hover))
+                        .text_color(rgb(colors.focus))
+                        .underline()
+                        .border_2()
+                        .border_color(rgb(colors.focus))
+                })
                 .child(text)
         };
         div()
@@ -163,9 +175,9 @@ impl Render for Standalone {
                     .items_center()
                     .px(px(12.))
                     .gap(px(12.))
-                    .bg(rgb(0x1b1f21))
+                    .bg(rgb(colors.rail))
                     .border_t_1()
-                    .border_color(rgb(0x767d7e))
+                    .border_color(rgb(colors.track))
                     .text_size(px(13.))
                     .child(
                         button(
@@ -194,7 +206,11 @@ impl Render for Standalone {
                         div()
                             .flex_1()
                             .truncate()
-                            .text_color(rgb(if self.failed { 0xff903d } else { 0xcad0d0 }))
+                            .text_color(rgb(if self.failed {
+                                colors.error
+                            } else {
+                                colors.secondary
+                            }))
                             .child(self.status.clone()),
                     ),
             )

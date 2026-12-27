@@ -19,7 +19,10 @@ This is an experimental, independent Rust port of Chris Johnson’s
 [Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](https://robhanlon22.github.io/rsAirwindows/meter/rsMeter.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="editor/rsMeter-light.png">
+  <img alt="Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor" src="docs/manual/rsMeter.png">
+</picture>
 
 ## Build
 

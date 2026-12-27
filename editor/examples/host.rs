@@ -11,14 +11,20 @@ mod stimulus;
 fn main() -> anyhow::Result<()> {
     use airwindows_host_kit::Window;
     use anyhow::{Context, ensure};
-    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
-    use objc2_foundation::{NSDate, NSPoint, NSRunLoop};
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+        NSEvent, NSEventModifierFlags, NSEventType,
+    };
+    use objc2_foundation::{NSDate, NSPoint, NSRunLoop, NSString};
     use raw_window_handle::{AppKitWindowHandle, WindowHandle};
     use rs_meter::{Meter, Precision, Transport};
     use rs_meter_editor::{Editor, EditorSize, Session};
     use std::{path::PathBuf, process::Command, ptr::NonNull};
 
     let folder = std::env::args_os().nth(1).map(PathBuf::from);
+    if let Some(dir) = &folder {
+        ensure!(dir.is_dir(), "expected an existing capture directory");
+    }
     let mut meter = Meter::default();
     // At window 813 the score is visible in both full and compact views.
     meter.set_precision(Precision::Double);
@@ -26,6 +32,15 @@ fn main() -> anyhow::Result<()> {
     let size = session.size();
     let window = Window::new(size.width.try_into()?, size.height.try_into()?)?;
     let parent = window.parent();
+    // SAFETY: These immutable appearance names belong to AppKit. Override
+    // just this parent, leaving the desktop and other tests untouched.
+    let (light, dark) = unsafe {
+        (
+            NSAppearance::appearanceNamed(NSAppearanceNameAqua).context("no Aqua")?,
+            NSAppearance::appearanceNamed(NSAppearanceNameDarkAqua).context("no Dark Aqua")?,
+        )
+    };
+    parent.setAppearance(Some(&dark));
     let number = parent
         .window()
         .context("missing host window")?
@@ -39,12 +54,20 @@ fn main() -> anyhow::Result<()> {
     let capture = |name| -> anyhow::Result<()> {
         window.verify_child()?;
         if let Some(dir) = &folder {
+            // Let AppKit commit the window and present the next Metal frame
+            // after a host appearance change, including on a held sweep.
+            run(0.60);
             run(0.35);
+            let file = dir.join(format!("{name}.png"));
             let status = Command::new("/usr/sbin/screencapture")
                 .args(["-x", "-o", "-l", &number.to_string()])
-                .arg(dir.join(format!("{name}.png")))
+                .arg(&file)
                 .status()?;
-            ensure!(status.success(), "could not capture test window");
+            // screencapture can report success even if the write failed.
+            ensure!(
+                status.success() && file.metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
+                "could not capture {name}"
+            );
         }
         Ok(())
     };
@@ -65,9 +88,34 @@ fn main() -> anyhow::Result<()> {
         Ok(())
     };
 
+    let key = |code, text: &str| -> anyhow::Result<()> {
+        let view = parent.subviews().firstObject().context("no editor")?;
+        let chars = NSString::from_str(text);
+        for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind, NSPoint::ZERO, NSEventModifierFlags::empty(), 0., number, None,
+                &chars, &chars, false, code,
+            ).context("no key event")?;
+            if kind == NSEventType::KeyDown {
+                view.keyDown(&event);
+            } else {
+                view.keyUp(&event);
+            }
+        }
+        run(0.1);
+        Ok(())
+    };
+
     let editor = Editor::attach(&session, handle)?;
     ensure!(editor.show());
     run(0.2);
+    key(48, "\t")?;
+    key(36, "\r")?;
+    ensure!(meter.monitor().paused(), "keyboard Hold");
+    key(48, "\t")?;
+    key(49, " ")?;
+    ensure!(!meter.monitor().paused(), "keyboard Reset");
+    key(53, "\u{1b}")?;
     let mut seed = 12345_u32;
     // Round the test signal's square edges so the example shows the slew
     // dots inside their lane. The reference comparison uses the raw signal.
@@ -84,9 +132,14 @@ fn main() -> anyhow::Result<()> {
         }),
     );
     capture("host")?;
+    parent.setAppearance(Some(&light));
+    capture("light")?;
     click(500., 225.)?;
     ensure!(meter.monitor().paused(), "click on plot did not hold");
-    click(1174., 24.)?;
+    capture("held")?;
+    parent.setAppearance(Some(&dark));
+    capture("held-dark")?;
+    click(35., 706.)?;
     ensure!(!meter.monitor().paused(), "click on Resume did not release");
     ensure!(editor.hide());
     ensure!(
@@ -106,6 +159,11 @@ fn main() -> anyhow::Result<()> {
     window.resize(small.width.into(), small.height.into());
     capture("small")?;
     ensure!(session.size() == small);
+    // Short windows move Hold and Resume under the plot.
+    click(547., 343.)?;
+    ensure!(meter.monitor().paused(), "short view did not hold");
+    click(547., 343.)?;
+    ensure!(!meter.monitor().paused(), "short view did not resume");
     drop(editor);
     window.detached()?;
     let reopened = Editor::attach(&session, handle)?;
@@ -113,8 +171,15 @@ fn main() -> anyhow::Result<()> {
     ensure!(reopened.resize(EditorSize::MIN));
     window.resize(EditorSize::MIN.width.into(), EditorSize::MIN.height.into());
     capture("compact")?;
-    click(55., 45.)?;
-    click(55., 45.)?;
+    parent.setAppearance(Some(&light));
+    capture("compact-light")?;
+    key(48, "\t")?;
+    key(36, "\r")?;
+    ensure!(meter.monitor().paused(), "compact keyboard Hold");
+    key(36, "\r")?;
+    ensure!(!meter.monitor().paused(), "compact keyboard Resume");
+    click(115., 45.)?;
+    click(115., 45.)?;
     ensure!(!meter.monitor().paused(), "double-click did not resume");
     meter
         .monitor()

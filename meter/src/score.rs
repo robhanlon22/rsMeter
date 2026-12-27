@@ -37,7 +37,7 @@ pub struct Balance {
     pub rise_progress: f64,
     /// Running, unitless score weighted by the spread of ribbon dots.
     /// `None` until the scorer can compute a finite result. Large finite
-    /// values can be present even while the header shows a dash.
+    /// values can be present even while the display shows a dash.
     pub score: Option<f64>,
     /// Whether progress is holding or increasing on this frame.
     pub rising: bool,

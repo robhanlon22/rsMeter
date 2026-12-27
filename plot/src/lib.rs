@@ -9,7 +9,7 @@
 //!
 //! ```
 //! use rs_meter::{Meter, Transport};
-//! use rs_meter_plot::Sweep;
+//! use rs_meter_plot::{Paper, Sweep};
 //!
 //! let mut meter = Meter::default();
 //! let monitor = meter.monitor();
@@ -20,7 +20,7 @@
 //!
 //! for width in [640.0, 960.0] {
 //!     let mut shapes = Vec::new();
-//!     sweep.paint(width, 360.0, false, |quad| shapes.push(quad));
+//!     sweep.paint(width, 360.0, false, Paper::Light, |quad| shapes.push(quad));
 //!     assert!(!shapes.is_empty());
 //!     assert_eq!(sweep.sequence(), 1);
 //! }
@@ -32,8 +32,52 @@ mod sweep;
 use rs_meter::{Balance, Column, Dots, HISTORY, RibbonCursor};
 pub use sweep::Sweep;
 
-/// Empty plot color, as 24-bit RGB.
-pub const PAPER: u32 = 0x141819;
+/// Select the plot colors for the current display. Switching paper leaves
+/// the measurements, ribbon colors, cursor positions and score untouched.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Paper {
+    /// Bright marks on graphite.
+    Dark,
+    /// Dark marks on white.
+    Light,
+}
+
+impl Paper {
+    fn choose(self, dark: u32, light: u32) -> u32 {
+        match self {
+            Self::Dark => dark,
+            Self::Light => light,
+        }
+    }
+
+    // Keep the three families distinct even at low intensity. In particular,
+    // the green component falls to zero on loud, slowly changing peaks.
+    // Replaying those dots as black would merge them with the level beam.
+    fn dot(self, [r, g, b]: [f32; 3]) -> [f32; 4] {
+        let ink = match self {
+            Self::Dark if b > 0. => [0.38 + 0.62 * r.min(1.), 0.61 + 0.39 * g.min(1.), 1.],
+            Self::Dark if r > 0. => [0.76 + 0.24 * r, 0.43, 0.39],
+            Self::Dark => [0.23, 0.66 + 0.29 * g, 0.61 - 0.31 * g],
+            Self::Light if b > 0. => [0.10 + 0.42 * r.min(1.), 0.25 + 0.22 * g.min(1.), 0.94],
+            Self::Light if r > 0. => [0.65 + 0.29 * r, 0.025, 0.34 - 0.17 * r],
+            Self::Light => [0., 0.42 + 0.13 * g, 0.38 - 0.30 * g],
+        };
+        color(ink)
+    }
+
+    fn background(self, tone: Option<[f32; 3]>) -> [f32; 4] {
+        // The compact background uses a lighter tint than the measured
+        // ribbon so the weakest dot and cursor remain visible on it.
+        if let Some(tone) = tone {
+            color(tone.map(|v| match self {
+                Self::Dark => 0.03 + 0.17 * v,
+                Self::Light => 0.87 + 0.13 * v,
+            }))
+        } else {
+            rgb(self.choose(0x141819, 0xffffff))
+        }
+    }
+}
 
 /// Scale labels paired with their vertical positions in the 600-unit plot.
 /// A tick with an empty label draws a rule only.
@@ -101,25 +145,38 @@ impl Sweep {
     ///
     /// Clip the shapes to the supplied width and height in the renderer.
     /// The plot fits one column per horizontal unit up to [`HISTORY`].
-    /// Compact mode uses the latest tone as the background and omits
+    /// Compact mode tints the paper with the latest tone and omits
     /// scale rules. No shapes are emitted for non-finite dimensions, a
     /// width below 1, or a nonpositive height.
-    pub fn paint(&self, width: f32, height: f32, compact: bool, draw: impl FnMut(Quad)) {
+    pub fn paint(
+        &self,
+        width: f32,
+        height: f32,
+        compact: bool,
+        paper: Paper,
+        draw: impl FnMut(Quad),
+    ) {
         let scale = height / 600.;
         if width < 1. || scale <= 0. || !width.is_finite() || !scale.is_finite() {
             return;
         }
-        let mut plot = Plot { draw, scale, width };
+        let mut plot = Plot {
+            draw,
+            scale,
+            width,
+            paper,
+        };
         let columns = &self.columns;
         let last = columns.back();
-        let tone = last.map_or(rgb(PAPER), |c| color(c.tone));
-        plot.rect(0., 0., width, 600., if compact { tone } else { rgb(PAPER) });
+        let tint = if compact { self.tone() } else { None };
+        plot.rect(0., 0., width, 600., paper.background(tint));
         if !compact {
+            let rule = paper.choose(0x303638, 0xd4dcda);
             for &(y, _) in TICKS {
-                plot.rule(y, 0x303638, 1.);
+                plot.rule(y, rule, 1.);
             }
             for lane in [200., 400.] {
-                plot.rule(lane, 0x303638, 2.);
+                plot.rule(lane, rule, 2.);
             }
         }
         plot.rect(0., 0., width, 19.5, rgb(0xffffff));
@@ -149,6 +206,7 @@ impl Sweep {
 
 struct Plot<F> {
     draw: F,
+    paper: Paper,
     scale: f32,
     width: f32,
 }
@@ -182,7 +240,7 @@ impl<F: FnMut(Quad)> Plot<F> {
     }
 
     fn column(&mut self, x: f32, step: f32, c: &Column) {
-        let ink = rgb(0xd6d9d8);
+        let ink = rgb(self.paper.choose(0xd6d9d8, 0x242433));
         self.rect(
             x,
             c.zero.position - c.zero.width * 0.5,
@@ -213,20 +271,42 @@ impl<F: FnMut(Quad)> Plot<F> {
         );
     }
 
+    // Keep fine dots legible at small sizes. Expand around the measured
+    // center so only the visible weight changes. Never add an absent dot.
+    fn mark(&mut self, x: f32, y: f32, w: f32, h: f32, tint: [f32; 4]) {
+        if w <= 0. || h <= 0. {
+            return;
+        }
+        let width = w.max(1.5);
+        let height = h.max(1.5 / self.scale);
+        self.rect(
+            x - (width - w) * 0.5,
+            y - (height - h) * 0.5,
+            width,
+            height,
+            tint,
+        );
+    }
+
     fn dots(&mut self, x: f32, d: Dots) {
-        // Lift dark dots for a graphite surface while retaining their signal hue.
-        let tint = color(d.color.map(|v| 0.27 + 0.73 * v));
+        let tint = self.paper.dot(d.color);
         if d.clip > 0. {
-            self.rect(x, 400.9 - d.clip, 1.9, d.clip, rgb(0xff150c));
+            self.rect(
+                x,
+                400.9 - d.clip,
+                1.9,
+                d.clip,
+                rgb(self.paper.choose(0xff150c, 0xc61724)),
+            );
         }
         if d.peak > 1. {
             let size = d.peak_size + 0.618;
-            self.rect(x, 400. - d.peak, size, size, tint);
+            self.mark(x, 400. - d.peak, size, size, tint);
         }
-        self.rect(x, 600. - d.slew, d.slew_size + 0.618, d.slew_size, tint);
+        self.mark(x, 600. - d.slew, d.slew_size + 0.618, d.slew_size, tint);
         let size = d.bass_size + (d.peak / 140.).powi(4);
         if d.bass + size < 199. {
-            self.rect(x, d.bass, size, size, tint);
+            self.mark(x, d.bass, size, size, tint);
         }
     }
 
@@ -259,9 +339,27 @@ impl<F: FnMut(Quad)> Plot<F> {
         let radius = balance.flash.sqrt().floor() as f32;
         let [peak_width, slew_width, bass_width] = balance.widths;
         for (y, height, w, bright, dark) in [
-            (200., bass, bass_width, 0x00ff0a, 0x00c800),
-            (400., peak, peak_width, 0x0a5aff, 0x0014c8),
-            (600., slew, slew_width, 0xff0a00, 0xb40000),
+            (
+                200.,
+                bass,
+                bass_width,
+                0x00ff0a,
+                self.paper.choose(0x36dc69, 0x007d44),
+            ),
+            (
+                400.,
+                peak,
+                peak_width,
+                0x0a5aff,
+                self.paper.choose(0x639dff, 0x1436c0),
+            ),
+            (
+                600.,
+                slew,
+                slew_width,
+                0xff0a00,
+                self.paper.choose(0xff625c, 0xb40000),
+            ),
         ] {
             self.circle(
                 x,
@@ -310,7 +408,7 @@ mod tests {
 
     fn snapshot(sweep: &Sweep, width: f32, height: f32, compact: bool) -> Vec<Quad> {
         let mut frame = Vec::new();
-        sweep.paint(width, height, compact, |quad| frame.push(quad));
+        sweep.paint(width, height, compact, Paper::Dark, |quad| frame.push(quad));
         frame
     }
 
@@ -324,13 +422,17 @@ mod tests {
         let mut shapes = Vec::new();
         Plot {
             draw: |q| shapes.push(q),
+            paper: Paper::Dark,
             scale: 1.,
             width: 320.,
         }
         .column(8., 1., &column);
         let level: Vec<_> = shapes.iter().filter(|q| q.bounds[1] > 390.).collect();
         assert_eq!(level.len(), 1);
-        assert_eq!(level[0].bounds, [8., 398.5, 0.618, 0.618]);
+        let [x, y, w, h] = level[0].bounds;
+        assert_eq!((w, h), (1.5, 1.5));
+        assert!((x + w * 0.5 - 8.309).abs() < 0.0001);
+        assert!((y + h * 0.5 - 398.809).abs() < 0.0001);
     }
 
     #[test]
@@ -338,6 +440,7 @@ mod tests {
         let mut shapes = Vec::new();
         Plot {
             draw: |q| shapes.push(q),
+            paper: Paper::Dark,
             scale: 0.5,
             width: 320.,
         }
@@ -350,7 +453,48 @@ mod tests {
             },
         );
         assert_eq!(shapes.len(), 1);
-        assert_eq!(shapes[0].bounds, [6., 180., 2. + 0.618, 1.]);
+        assert_eq!(shapes[0].bounds, [6., 179.75, 2. + 0.618, 1.5]);
+    }
+
+    #[test]
+    fn dot_inks_stay_distinct_and_visible_across_signal_strengths() {
+        fn luminance([r, g, b, _]: [f32; 4]) -> f32 {
+            let [r, g, b] = [r, g, b].map(|v| {
+                if v <= 0.04045 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        for paper in [Paper::Light, Paper::Dark] {
+            let backgrounds = [
+                paper.background(None),
+                paper.background(Some([0.; 3])),
+                paper.background(Some([1.; 3])),
+                rgb(paper.choose(0x303638, 0xd4dcda)),
+            ];
+            for i in 0..=100 {
+                let v = i as f32 / 100.;
+                let red = paper.dot([0.5 + v * 0.5, 0., 0.]);
+                let green = paper.dot([0., v, 0.]);
+                let blue = paper.dot([v, 0., 1.]);
+                assert!(red[0] - red[1].max(red[2]) > 0.35);
+                assert!(green[1] - green[0] > 0.35);
+                assert!(blue[2] - blue[1] > 0.35);
+                for dot in [red, green, blue, paper.dot([0., v, 1.])] {
+                    let ink = luminance(dot) + 0.05;
+                    for background in backgrounds {
+                        let y = luminance(background) + 0.05;
+                        assert!(
+                            y.max(ink) / y.min(ink) >= 3.,
+                            "{paper:?} dot {dot:?} on {background:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -363,6 +507,7 @@ mod tests {
             };
             Plot {
                 draw: |q| shapes.push(q),
+                paper: Paper::Dark,
                 scale: 0.5,
                 width: 320.,
             }
@@ -419,16 +564,26 @@ mod tests {
         assert!(live.iter().all(|q| q.bounds.iter().all(|v| v.is_finite())));
         let before = (sweep.sequence(), sweep.balance().score);
         let compact = snapshot(&sweep, 8., 180., true);
-        assert_eq!(
-            compact[0].fill,
-            color(sweep.tone().expect("measured ribbon"))
-        );
+        assert_eq!(compact[0].fill, Paper::Dark.background(sweep.tone()));
         assert_eq!(compact[0].bounds, [0., 0., 8., 180.]);
         assert!(snapshot(&sweep, f32::NAN, 100., false).is_empty());
         assert!(snapshot(&sweep, 100., 0., false).is_empty());
         monitor.toggle();
         meter.process(Transport::Free, [[1.; 2]; 2200]);
         assert!(!sweep.drain());
+        let mut light = Vec::new();
+        sweep.paint(320., 264., false, Paper::Light, |q| light.push(q));
+        assert_ne!(live[0].fill, light[0].fill);
+        assert_eq!(live.len(), light.len());
+        for (night, day) in live.iter().zip(light) {
+            assert_eq!(
+                (night.bounds, night.radius, night.stroke),
+                (day.bounds, day.radius, day.stroke)
+            );
+            if day.bounds[1] == 0. && day.bounds[3] == 19.5 * (264. / 600.) {
+                assert_eq!(night.fill, day.fill, "ribbon color");
+            }
+        }
         assert_eq!(snapshot(&sweep, 320., 264., false), live);
         assert_eq!((sweep.sequence(), sweep.balance().score), before);
         meter.reset();

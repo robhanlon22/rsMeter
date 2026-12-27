@@ -101,6 +101,12 @@ builds. If Cargo reports an unknown `xtask` command, make sure you’re in
 the source directory and kept the hidden [.cargo/config.toml](.cargo/config.toml)
 file when extracting or copying it.
 
+The [Dock icon](xtask/src/macos/icon.rs) belongs to this app. The shared
+packager draws it at each size. Xcode 26 or later also builds the adaptive
+catalog for [light](app/icon-light.png) and [dark](app/icon-dark.png)
+appearances. On macOS, run `cargo test --locked -p xtask the_opening_meets_the_center_seam`
+to check the artwork’s bounds and center seam.
+
 ## Test the packaged plug-ins
 
 Build the **full desktop set** before running the test host. A single-format
@@ -259,10 +265,11 @@ mkdir -p target/previews
 cargo run --locked -p rs-meter-editor --example host -- target/previews
 ```
 
-Open `target/previews/host.png`. Check the four falling Zero cross traces,
-rising peaks, and striped cursor. Copy the 2,560 × 1,440 image to
-`docs/manual/rsMeter.png` and check the alt text in both the guide and
-the [README](README.md).
+In `target/previews/`, compare `host.png` and `light.png`. Check the four
+falling Zero cross traces, rising peaks, striped cursor and score. Copy
+the 2,560 × 1,440 images to `docs/manual/rsMeter.png` and
+`editor/rsMeter-light.png` respectively. Check the alt text in both
+the guide and the [README](README.md).
 
 ## Numbered builds
 

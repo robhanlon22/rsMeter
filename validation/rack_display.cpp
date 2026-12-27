@@ -50,7 +50,10 @@ int main(int argc, char **argv)
     m.params[Channel].setValue(16);
     int64_t sample = 0;
     auto step = [&]() { m.process({44100.f, 1.f / 44100, sample++}); };
-    auto update = [&]() { return rsm_frame(m.handles.screen, PlotWidth, Height); };
+    settings::preferDarkPanels = true;
+    auto update = [&]() {
+        return rsm_frame(m.handles.screen, PlotWidth, Height, settings::preferDarkPanels);
+    };
     auto render = [&](const Frame &frame) {
         glViewport(0, 0, W, H);
         glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -108,6 +111,18 @@ int main(int argc, char **argv)
         step();
     auto frozen = update();
     assert(frozen.held && !frozen.changed && frozen.score == live.score);
+    settings::preferDarkPanels = false;
+    auto light = update();
+    assert(light.held && light.changed && light.score == live.score && light.count == live.count);
+    auto day = render(light);
+    assert(!update().changed);
+    const int background = 4 * (W * 4 + 4);
+    assert(pixels[background] < 50 && day[background] > 200);
+    auto path = std::string(argv[2]) + ".light.png";
+    assert(stbi_write_png(path.c_str(), W, H, 4, day.data() + W * (H - 1) * 4, -W * 4));
+    settings::preferDarkPanels = true;
+    auto restored = update();
+    assert(restored.changed && restored.held && restored.score == live.score);
     m.inputs[Trig].setVoltage(5);
     step();
     auto cleared = update();
@@ -129,7 +144,7 @@ int main(int argc, char **argv)
     glfwDestroyWindow(win);
     glfwTerminate();
 #endif
-    std::printf("NanoVG: %zu live primitives, score %d, three lanes, hold, trigger and channel "
+    std::printf("NanoVG: %zu live primitives, score %d, both themes, three lanes, hold, trigger and channel "
                 "change passed\n",
                 live.count, live.score);
 }

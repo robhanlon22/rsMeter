@@ -3,6 +3,7 @@
 Watch one voice while every channel passes through at its original
 voltage. Hold a transient on screen or trigger a fresh sweep at the
 beginning of each phrase.
+The panel follows Rack’s light or dark panel preference.
 
 <!-- patch -->
 

@@ -7,6 +7,14 @@ numbers from those checkouts.
 
 ## Unreleased
 
+- The plot follows the window appearance, even on Hold. The score and
+  buttons move beside or below the signal. At compact sizes they replace
+  the scale. Press Tab to reach Hold and Reset, then Enter or Space to
+  activate the button.
+- Pass `Paper::Light` or `Paper::Dark` before the draw callback in
+  [`Sweep::paint`](plot/src/lib.rs). The appearance changes the inks
+  without changing the measured values.
+
 - Port [Meter 0.6.8](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684):
   limit increases in rising progress, remove the contribution cap, and
   calculate the score using the current window. The minimum displayed

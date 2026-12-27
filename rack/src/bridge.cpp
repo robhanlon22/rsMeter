@@ -38,7 +38,7 @@ extern "C"
     void rsm_free(Handles);
     void rsm_sample(Audio *, float rate, float left, float right, bool connected, bool hold,
                     bool reset);
-    Frame rsm_frame(Screen *, float width, float height);
+    Frame rsm_frame(Screen *, float width, float height, bool dark);
 }
 
 enum
@@ -146,10 +146,6 @@ struct Meter : engine::Module
 
 constexpr int Width = 26 * 15;
 constexpr float Rail = 69, Top = 36, Height = 264, PlotWidth = Width - Rail - 8;
-const NVGcolor ink = nvgRGB(245, 242, 236), soft = nvgRGB(192, 202, 203),
-               orange = nvgRGB(255, 144, 61), blue = nvgRGB(128, 212, 243),
-               face = nvgRGB(27, 31, 33), paper = nvgRGB(20, 24, 25), rule = nvgRGB(81, 90, 94);
-
 void rect(NVGcontext *vg, float x, float y, float w, float h, NVGcolor color)
 {
     nvgBeginPath(vg);
@@ -169,7 +165,7 @@ void text(NVGcontext *vg, float x, float y, float size, NVGcolor color, const ch
 
 NVGcolor rgba(const float *v) { return nvgRGBAf(v[0], v[1], v[2], v[3]); }
 
-void sweep(NVGcontext *vg, const Frame &frame)
+void sweep(NVGcontext *vg, const Frame &frame, NVGcolor paper, NVGcolor rule)
 {
     nvgSave(vg);
     nvgTranslate(vg, Rail, Top);
@@ -205,28 +201,29 @@ void sweep(NVGcontext *vg, const Frame &frame)
 void panel(NVGcontext *vg, int font, const Frame &frame, int channel)
 {
     nvgSave(vg);
+    const bool dark = settings::preferDarkPanels;
+    const auto ink = dark ? nvgRGB(245, 245, 247) : nvgRGB(20, 38, 35);
+    const auto soft = dark ? nvgRGB(194, 201, 213) : nvgRGB(43, 52, 66);
+    const auto accent = dark ? nvgRGB(132, 222, 193) : nvgRGB(0, 78, 68);
+    const auto face = dark ? nvgRGB(22, 32, 31) : nvgRGB(228, 236, 232);
+    const auto paper = dark ? nvgRGB(20, 24, 25) : nvgRGB(255, 255, 255);
+    const auto rule = dark ? nvgRGB(106, 131, 125) : nvgRGB(115, 135, 128);
     nvgFontFaceId(vg, font);
     rect(vg, 0, 0, Width, RACK_GRID_HEIGHT, face);
     rect(vg, 0, 0, Width, Top - 2, paper);
-    nvgSave(vg);
-    nvgTranslate(vg, 10, 25);
-    nvgSkewX(vg, -.46f);
-    for (int i = 0; i < 3; ++i)
-        rect(vg, i * 6, -14, 3.5f, 14, orange);
-    nvgRestore(vg);
-    text(vg, 40, 18, 19, ink, "rsMeter", NVG_ALIGN_LEFT);
-    text(vg, 147, 18, 11, soft, "SCORE");
+    text(vg, 10, 18, 15, soft, "rsMeter", NVG_ALIGN_LEFT);
+    text(vg, 122, 18, 12, soft, "Score");
     char value[32];
     if (frame.score >= 0)
         std::snprintf(value, sizeof(value), "%d", frame.score);
-    text(vg, 192, 18, 21, orange, frame.score < 0 ? "–" : value);
+    text(vg, 168, 18, 21, ink, frame.score < 0 ? "–" : value);
     if (frame.rate)
     {
-        text(vg, 264, 18, 12, frame.held ? orange : blue, frame.held ? "HOLD" : "LIVE");
+        text(vg, 242, 18, 12, frame.held ? accent : soft, frame.held ? "HOLD" : "LIVE");
         std::snprintf(value, sizeof(value), "%g kHz", frame.rate / 1000.);
         text(vg, Width - 12, 18, 12, soft, value, NVG_ALIGN_RIGHT);
     }
-    sweep(vg, frame);
+    sweep(vg, frame, paper, rule);
     const char *names[] = {"ZERO", "PEAK", "SLEW"};
     for (int i = 0; i < 3; ++i)
     {
@@ -234,7 +231,7 @@ void panel(NVGcontext *vg, int font, const Frame &frame, int channel)
         rect(vg, 8, y, Rail - 8, 1, rule);
         text(vg, 10, y + 12, 11, ink, names[i], NVG_ALIGN_LEFT);
         if (frame.signs[i])
-            text(vg, Rail - 12, y + 12, 14, frame.signs[i] > 0 ? blue : orange,
+            text(vg, Rail - 12, y + 12, 14, frame.signs[i] > 0 ? accent : ink,
                  frame.signs[i] > 0 ? "+" : "−");
     }
     struct Tick
@@ -263,12 +260,12 @@ void panel(NVGcontext *vg, int font, const Frame &frame, int channel)
         text(vg, 29 + 40 * i, 320, 10.5f, ink, i ? "IN R" : "IN L");
         text(vg, Width - 69 + 40 * i, 320, 10, face, i ? "THRU R" : "THRU L");
     }
-    text(vg, 113, 320, 10, blue, "GATE");
+    text(vg, 113, 320, 10, accent, "GATE");
     text(vg, 148, 320, 10, ink, "HOLD");
     std::snprintf(value, sizeof(value), "CH %d", channel);
-    text(vg, 195, 320, 11, orange, value);
+    text(vg, 195, 320, 11, ink, value);
     text(vg, 242, 320, 10, ink, "RESET");
-    text(vg, 277, 320, 10, blue, "TRIG");
+    text(vg, 277, 320, 10, accent, "TRIG");
     nvgRestore(vg);
 }
 
@@ -276,6 +273,7 @@ struct Display : widget::Widget
 {
     Frame frame{};
     int channel = 1;
+    bool dark = settings::preferDarkPanels;
     Display()
     {
         box.size = Vec(Width, RACK_GRID_HEIGHT);
@@ -315,9 +313,15 @@ struct Face : app::ModuleWidget
 
     void step() override
     {
+        // Rack can change the theme while a sweep is held or in the browser.
+        if (display->dark != settings::preferDarkPanels)
+        {
+            display->dark = settings::preferDarkPanels;
+            cache->setDirty();
+        }
         if (meter)
         {
-            auto frame = rsm_frame(meter->handles.screen, PlotWidth, Height);
+            auto frame = rsm_frame(meter->handles.screen, PlotWidth, Height, display->dark);
             int channel = meter->channel.load(std::memory_order_relaxed);
             if (frame.changed || frame.held != display->frame.held ||
                 frame.rate != display->frame.rate || display->channel != channel)
