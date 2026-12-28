@@ -206,7 +206,7 @@ the [SDK host](validation/rack.cpp). To test the panel, set
 `RACK_DISPLAY_FONT` to the path of a local TrueType font before verifying.
 On headless Linux use `xvfb-run -a cargo xtask verify rack`.
 Inspect `rack/build/display.png`. To check the controls in Rack, try the
-[example patch](rack/README.md#follow-a-voice).
+[example patch](docs/manual/rack.md#polyphony).
 
 ## Sync with Airwindows
 

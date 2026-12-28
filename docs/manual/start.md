@@ -10,7 +10,7 @@ For a modular patch, use [Meter for VCV Rack 2](https://robhanlon22.github.io/rs
 <h2 id="standalone">Run the app</h2>
 
 1. Open `dist/rsMeter.app` on macOS, `dist/rsMeter.exe` on Windows, or
-   `dist/rsMeter` on Linux.
+   `dist/rsMeter` on Linux. The window title shows the build number.
 2. Drop a WAV onto the window or choose **Open WAV** (<kbd>⌘O</kbd> on
    macOS, <kbd>Ctrl+O</kbd> elsewhere). The file advances silently at
    its own sample rate. The app has no audio output.

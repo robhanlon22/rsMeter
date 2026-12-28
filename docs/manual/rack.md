@@ -2,10 +2,7 @@
 
 The Meter module shows the peak level, slew, and zero crossings of one
 stereo voice in a patch. Every channel passes through at its original
-voltage.
-Use a gate to hold a drum hit on screen or a trigger to start a new sweep
-at the beginning of a phrase. The panel follows Rack’s light or dark
-panel preference.
+voltage. The panel follows Rack’s light or dark panel preference.
 
 <!-- patch -->
 
@@ -38,13 +35,19 @@ same bass. The left output still carries all four notes.
 
 <h2 id="hold">Hold and reset</h2>
 
-Press **HOLD** to freeze or resume the sweep. A high signal at **GATE**
-also freezes it. A manual hold stays on when the gate falls.
+To capture a phrase, start with **GATE** low. Send a rising edge to
+**TRIG** on the first beat, then raise **GATE** after the last note
+to freeze the sweep.
 
-Press **RESET** or send a rising edge to **TRIG** to clear the sweep,
-the partial measurement window, the score and manual hold. A high gate
-keeps the fresh display frozen. Both CV inputs switch on at 1 V and
-rearm at 0.1 V. Bring **TRIG** low between resets.
+Press **HOLD** to freeze or resume the sweep manually. The button lights
+for either a manual hold or a high gate. A manual hold stays on when
+the gate falls.
+
+**RESET** and a rising edge at **TRIG** both clear the sweep, the partial
+measurement window, the score, and the manual hold. If you reset with
+**GATE** high, the display stays blank until the gate falls. Both control
+inputs switch on at 1 V and rearm at 0.1 V. Bring **TRIG** low between
+resets.
 
 <!-- credits -->
 

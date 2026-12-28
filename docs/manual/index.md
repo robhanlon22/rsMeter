@@ -7,10 +7,13 @@ plays. It leaves the audio unchanged.
 
 ## Follow a drum hit
 
-Play a kick drum over a steady bass note. Find a hit in **Peak** and
-look straight down at **Slew** for the sharp change at the start of
-the hit. Look up at **Zero cross** as the bass rings out. Click the
-plot to freeze the picture while the music keeps playing.
+Play a kick drum over a steady bass note. Once you see two hits in
+**Peak**, click the plot to freeze the sweep while the music keeps
+playing.
+
+Look straight down from each hit to **Slew**. Even when the peaks
+match, the higher slew dot marks the sharper change. Between hits,
+look up at **Zero cross** to follow the bass.
 
 ![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](rsMeter.png)
 
@@ -38,10 +41,8 @@ silence, the dots and solid trace disappear. Red streaks rise from the
 bottom as the peaks approach full scale. Lower the level going into the
 meter to see them recede.
 
-**Slew** shows the biggest change from one sample to the next. A drum
-hit and a sustained note can have the same peak, but the drum’s attack
-usually puts its slew dot higher. A very sharp change can put a dot above
-the lane.
+**Slew** shows the biggest change from one sample to the next. A very
+sharp change can put a dot above the lane.
 
 Read each dot’s position for its value. The three dots for one channel
 share a color. When the peak dot is large, all three are blue. For

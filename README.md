@@ -27,102 +27,52 @@ This is an experimental, independent Rust port of Chris Johnson’s
 
 ## Build
 
-rsMeter ships as source code. To try it outside your recording software,
-build the app. To listen while you measure, use the
-[plug-in build](#install-a-plug-in) with the same tools.
-
 Download `rsMeter-N.tar.gz` from the
 [latest source release](https://github.com/robhanlon22/rsMeter/releases/latest)
-and extract it. `N` is the build number. You can also clone the repository.
-A clone or GitHub’s automatic source archive reports build `0`.
+and extract it, or clone the repository. `N` is the build number.
+A Git checkout or GitHub’s automatic source archive reports build `0`.
 
 Install [rustup](https://rustup.rs/) and the tools for your platform.
 [The toolchain file](rust-toolchain.toml) selects Rust 1.101.0.
 
-- **macOS 14 or later** — [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/).
-- **Windows** — Visual Studio Build Tools with **Desktop development with C++**
-  and the Windows SDK.
-- **Linux** — a C++ compiler and the [Linux build dependencies](CONTRIBUTING.md#linux-build-dependencies).
+| Platform | Build tools | Desktop plug-ins |
+| --- | --- | --- |
+| macOS 14 or later | [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) | CLAP, VST3, AUv2, experimental AUv3 |
+| Windows | Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK | CLAP, VST3 |
+| Linux | C++ compiler and [Linux build dependencies](CONTRIBUTING.md#linux-build-dependencies) | CLAP, VST3, LV2 |
 
-From the folder containing `Cargo.toml`, build the standalone app.
+From the folder containing `Cargo.toml`, build the standalone app or
+skip to the [plug-in build](#install-a-plug-in).
 
 ```sh
 cargo xtask package app
 ```
 
-Cargo downloads the dependencies on the first build. The finished app
-is in `dist/`. You can open it there.
-
-## Run the app
-
-1. Open `dist/rsMeter.app` on macOS, `dist/rsMeter.exe` on Windows, or
-   `dist/rsMeter` on Linux. The title shows the build number.
-2. Drop a WAV onto the window or choose **Open WAV** (⌘O on macOS,
-   Ctrl+O elsewhere). The file advances silently at its own sample rate.
-3. Press **H** to hold an attack. Press **H** again to continue from the
-   same point. **R** clears the trace and score. To start over, reopen the
-   file.
-
-At **Finished**, the last sweep stays on screen. To measure the default
-audio input, choose **Stop** if a file is running, then **Start input**.
-**Stop** releases the device. Both sources use the first two channels and
-duplicate mono. The app has no audio output.
-
-## Read the sweep
-
-Read down the three lanes to compare the same moment in both channels.
-Each column covers about 43 milliseconds. In the screenshot, the four
-falling lines in **Zero cross** line up with rising peaks below them.
-The signal gets stronger as the gaps between zero crossings grow.
-
-| Lane | What to look for |
-| --- | --- |
-| **Zero cross** | The waveform stays above or below zero longer when the dots fall. The frequency marks help with simple tones. |
-| **Peak** | Each dot shows the largest sample magnitude in one channel. Red streaks mark peaks near full scale. |
-| **Slew** | The higher the dot, the bigger the jump between two adjacent samples. A sharp step can put a dot above the lane. |
-
-To compare two drum hits, solo the track and find their peaks in the
-middle lane. Follow each peak straight down to **Slew**. The higher
-slew dot marks the sharper change, even if the peaks match.
-
-Widen the window to see more history. The [meter guide](https://robhanlon22.github.io/rsAirwindows/meter/#score)
-explains the striped cursor, the score, and how to compare two mixes.
+Open `dist/rsMeter.app` on macOS,
+`dist/rsMeter.exe` on Windows, or
+`dist/rsMeter` on Linux. The [meter guide](https://robhanlon22.github.io/rsAirwindows/meter/)
+explains the traces, the cursor, and the score.
 
 ## Install a plug-in
 
 Run `cargo xtask package` to build the app and all desktop plug-ins for
-your platform. To build just one, see the [build commands](CONTRIBUTING.md#build-a-format).
-[INSTALL.txt](INSTALL.txt) lists the files to copy and where they go.
-
-| Platform | Desktop plug-ins |
-| --- | --- |
-| macOS 14 or later | CLAP, VST3, AUv2, and experimental AUv3 |
-| Windows | CLAP and VST3 |
-| Linux | CLAP, VST3, and LV2 |
+your platform, or [build one format](CONTRIBUTING.md#build-a-format).
+Copy the files listed in [INSTALL.txt](INSTALL.txt), then rescan for
+**rsMeter** under **rsAirwindows**.
 
 For a **32-bit x86 host** on Windows or Linux, use the
-[i686 build](CONTRIBUTING.md#32-bit-hosts). Match the host process even
-when a 64-bit host uses 32-bit samples.
+[i686 build](CONTRIBUTING.md#32-bit-hosts). Match the host’s architecture,
+regardless of the audio sample format.
 
 For [VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
-on Apple silicon or x86-64 Linux, [build and patch the Rack module](rack/README.md)
-separately. You can watch one voice while all 16 channels pass through.
-
-Reopen your recording software, rescan for plug-ins, and look for
-**rsMeter** under **rsAirwindows**. You can install Chris’s Meter
-alongside it. Click the plot to hold the sweep while the audio plays.
-If you stop playback partway through a song, the sweep can pause
-automatically. Click to reverse that behavior or double-click to clear
-the display and follow playback again.
+on Apple silicon or x86-64 Linux, [build the Rack package](rack/README.md)
+separately.
 
 ## Verify and contribute
 
-To use the [analyzer](meter/) in another Rust program, start with the
-[Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/). The
-analyzer has no runtime dependencies. For details on timing, scoring,
-and the comparison with Chris’s C++ implementation, see the
-[porting notes](PORTING.md). The [contributor guide](CONTRIBUTING.md)
-covers the desktop editor, tests, and native host checks.
+The [Rust analyzer](meter/) has no runtime dependencies. See the
+[porting notes](PORTING.md) for timing, scoring, and comparisons with
+Chris’s C++, and [Contributing](CONTRIBUTING.md) for tests and host checks.
 
 [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) provides
 individual effects for shaping the sound. [Consolidated](https://github.com/robhanlon22/rsAirwindowsConsolidated)
