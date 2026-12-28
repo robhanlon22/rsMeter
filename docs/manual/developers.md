@@ -1,22 +1,30 @@
 # rsMeter for developers
 
-The [Rust API reference](https://robhanlon22.github.io/rsMeter/api/rs_meter/)
-covers the analyzer, stereo measurements, and scoring shared by the app,
-the DAW plug-ins, and the Rack module.
+The [rs_meter crate](https://robhanlon22.github.io/rsMeter/api/rs_meter/)
+measures a stereo signal without changing the samples. To analyze
+a file, feed pairs of samples to
+[Analyzer](https://robhanlon22.github.io/rsMeter/api/rs_meter/struct.Analyzer.html).
+For a live display, use
+[Meter](https://robhanlon22.github.io/rsMeter/api/rs_meter/struct.Meter.html)
+to collect measurements while the editor reads them at its own pace.
 
 <h2 id="signal-path">Follow a measurement</h2>
 
 1. The [analyzer](https://github.com/robhanlon22/rsMeter/blob/main/meter/src/analyzer.rs)
    follows both input channels while the host passes the audio through
-   unmodified. At 48 kHz each window spans 2,048 samples.
+   unmodified. At 48 kHz each window spans 2,048 samples per channel.
+   The peak reading is the square root of the largest absolute sample.
+   Square it to get the peak amplitude. A reading of `0.5` means a peak
+   of `0.25`.
 2. The [stream](https://github.com/robhanlon22/rsMeter/blob/main/meter/src/stream.rs)
-   publishes 18 values per complete window into preallocated history.
-   The audio callback never waits for the editor.
+   stores nine measurements per channel in a history buffer. The buffer
+   already has space for them, so the audio callback can keep running
+   while the editor reads.
 3. The [scorer](https://github.com/robhanlon22/rsMeter/blob/main/meter/src/score.rs)
-   turns a frame into one column. The
+   turns each pair of readings into one column. The
    [GPUI view](https://github.com/robhanlon22/rsMeter/blob/main/editor/src/view.rs)
-   drains pending frames and redraws the sweep. The editor can close
-   while measurement continues.
+   reads each measurement and draws the sweep. The analyzer keeps
+   measuring when you close the editor.
 
 Resizing changes how many columns you see. The score always uses a
 1,280-column cycle. The [ribbon cursor](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md#ribbon-cursor)
@@ -40,21 +48,23 @@ cargo xtask test
 ```
 
 The reference test covers both precisions at seven sample rates. It
-compares the analyzer’s messages bit for bit and allows for floating-point
+compares the analyzer’s readings bit for bit and allows for floating-point
 rounding in the display calculations. Windows uses the recorded fixture.
 See [porting notes](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md)
 for the exact tolerances and intentional differences.
 
 <h2 id="host">Test the packaged plug-ins</h2>
 
+Build the full desktop set so the test host can find every format in
+`dist/`. The second command opens the editors. Omit `--gui` for a
+headless check.
+
 ```sh
 cargo xtask package
 cargo xtask verify --gui
 ```
 
-Build the full desktop set so the host finds every expected format in
-`dist/`. Omit `--gui` for headless validation. For the separate AUv3 host
-and external validator commands, see
+For the separate AUv3 host and external validator commands, see
 [verification](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md#verification).
 
 On Linux, install Lilv’s command-line tools and add `--lv2-info` to the
@@ -67,8 +77,8 @@ checks polyphonic pass-through, hold, and reset with the SDK.
 
 - Follow the [contributing guide](https://github.com/robhanlon22/rsMeter/blob/main/CONTRIBUTING.md)
   to run local checks.
-- Use the [upstream sync guide](https://github.com/robhanlon22/rsMeter/blob/main/.agents/skills/airwindows-meter-sync/SKILL.md)
-  to review changes in Airwindows Meter and the shared rsAirwindows crates.
+- [Compare the measurements](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md#compare-measurements-with-the-original)
+  with Chris’s original before making a change to the analyzer.
 - See the [manual build instructions](https://github.com/robhanlon22/rsAirwindowsDocs)
   to edit a page or preview the site locally.
 

@@ -1,14 +1,15 @@
 # rsMeter
 
-rsMeter plots **peak, slew, and zero crossings** on one timeline. Two drum
-hits can peak at the same level yet have very different attacks. Find each
-hit in **Peak**, then look straight down at **Slew** to see how sharply the
-signal changed. The **Zero cross** lane above them helps you follow the
-bass underneath.
+rsMeter is a stereo audio meter for comparing the level and attack of
+sounds in a mix. Three traces share a timeline so you can see why two
+drum hits with the same peak level can sound different. **Peak** shows
+how high the signal reaches, **Slew** shows how abruptly it changes,
+and **Zero cross** shows how long it stays on one side of zero.
 
-Inspect a WAV or live input in the standalone app, insert the plug-in on
-a stereo track, or patch the meter into VCV Rack 2. The DAW plug-ins pass
-both channels through unchanged and report zero samples of latency.
+Use the plug-in to watch a track or a whole mix while you listen.
+It passes both channels through unchanged and adds no delay. The
+standalone app measures a WAV file or live input silently. In VCV Rack 2,
+you can follow one voice of a chord while all the voices pass through.
 
 This is an experimental, independent Rust port of Chris Johnson’s
 [Airwindows Meter](https://github.com/airwindows/Meter).
@@ -26,10 +27,14 @@ This is an experimental, independent Rust port of Chris Johnson’s
 
 ## Build
 
+rsMeter ships as source code. To try it outside your recording software,
+build the app. To listen while you measure, use the
+[plug-in build](#install-a-plug-in) with the same tools.
+
 Download `rsMeter-N.tar.gz` from the
 [latest source release](https://github.com/robhanlon22/rsMeter/releases/latest)
-and extract it, or clone the repository. `N` is the build number.
-A Git checkout or GitHub’s automatic source archive reports build `0`.
+and extract it. `N` is the build number. You can also clone the repository.
+A clone or GitHub’s automatic source archive reports build `0`.
 
 Install [rustup](https://rustup.rs/) and the tools for your platform.
 [The toolchain file](rust-toolchain.toml) selects Rust 1.101.0.
@@ -45,9 +50,8 @@ From the folder containing `Cargo.toml`, build the standalone app.
 cargo xtask package app
 ```
 
-The first build fetches the locked dependencies, including the pinned
-[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) crates.
-It writes to `dist/` and leaves your plug-in folders alone.
+Cargo downloads the dependencies on the first build. The finished app
+is in `dist/`. You can open it there.
 
 ## Run the app
 
@@ -66,28 +70,23 @@ duplicate mono. The app has no audio output.
 
 ## Read the sweep
 
-Each column covers about 43 ms of both channels. In the screenshot,
-follow one of the four falling **Zero cross** traces. The level rises
-in **Peak** as the gaps between sign changes grow longer. Widen the
-window to see more history. At small sizes the score and colors take
-the place of the scales.
+Read down the three lanes to compare the same moment in both channels.
+Each column covers about 43 milliseconds. In the screenshot, the four
+falling lines in **Zero cross** line up with rising peaks below them.
+The signal gets stronger as the gaps between zero crossings grow.
 
-| Lane | What a dot tells you |
+| Lane | What to look for |
 | --- | --- |
-| Zero cross | Longer gaps between sign changes land lower. The frequency labels are a guide for simple tones. |
-| Peak | The highest absolute sample sets the height. Red streaks flag peaks close to full scale. |
-| Slew | Larger changes between adjacent samples land higher. A sharp step can put a dot above the Slew lane. |
+| **Zero cross** | The waveform stays above or below zero longer when the dots fall. The frequency marks help with simple tones. |
+| **Peak** | Each dot shows the largest sample magnitude in one channel. Red streaks mark peaks near full scale. |
+| **Slew** | The higher the dot, the bigger the jump between two adjacent samples. A sharp step can put a dot above the lane. |
 
-The striped cursor on the top ribbon shows where the dark dots cluster.
-Darker stripes mark rows with more weight. As the dots spread more evenly,
-the cursor widens. An even spread and alignment of the three flashing bars
-tend to lower the [score](https://robhanlon22.github.io/rsAirwindows/meter/#score).
-The score also rewards sustained builds, limiting how quickly rising
-progress tracks increases in the underlying measurement.
+To compare two drum hits, solo the track and find their peaks in the
+middle lane. Follow each peak straight down to **Slew**. The higher
+slew dot marks the sharper change, even if the peaks match.
 
-The score has no loudness units. A dash means it’s undefined or at least
-1,000. To compare mixes, use the same version, reset before each pass,
-and play the same passage for the same duration.
+Widen the window to see more history. The [meter guide](https://robhanlon22.github.io/rsAirwindows/meter/#score)
+explains the striped cursor, the score, and how to compare two mixes.
 
 ## Install a plug-in
 
@@ -109,25 +108,25 @@ For [VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
 on Apple silicon or x86-64 Linux, [build and patch the Rack module](rack/README.md)
 separately. You can watch one voice while all 16 channels pass through.
 
-In a DAW, look for **rsMeter** under **rsAirwindows**. Its own plug-in IDs
-let it coexist with Chris’s Meter. Click the plot to hold the sweep while
-the audio continues. A stopped playhead past the start can hold it
-automatically. Clicking reverses that behavior. Double-click to clear
+Reopen your recording software, rescan for plug-ins, and look for
+**rsMeter** under **rsAirwindows**. You can install Chris’s Meter
+alongside it. Click the plot to hold the sweep while the audio plays.
+If you stop playback partway through a song, the sweep can pause
+automatically. Click to reverse that behavior or double-click to clear
 the display and follow playback again.
 
 ## Verify and contribute
 
-The [analyzer](meter/) has no runtime dependencies. The app and desktop
-plug-ins share a [GPUI](https://gpui.rs) editor. Rack draws the same sweep
-with NanoVG.
+To use the [analyzer](meter/) in another Rust program, start with the
+[Rust API](https://robhanlon22.github.io/rsMeter/api/rs_meter/). The
+analyzer has no runtime dependencies. For details on timing, scoring,
+and the comparison with Chris’s C++ implementation, see the
+[porting notes](PORTING.md). The [contributor guide](CONTRIBUTING.md)
+covers the desktop editor, tests, and native host checks.
 
-The desktop editor uses the same window code as [rsAirwindows](https://github.com/robhanlon22/rsAirwindows),
-which offers each effect separately, and [rsAirwindows Consolidated](https://github.com/robhanlon22/rsAirwindowsConsolidated),
-which brings them together in one plug-in.
-
-See the [porting notes](PORTING.md) for measurement timing, real-time
-constraints, and comparisons with the original C++. The
-[contributor guide](CONTRIBUTING.md) covers tests and native host checks.
+[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) provides
+individual effects for shaping the sound. [Consolidated](https://github.com/robhanlon22/rsAirwindowsConsolidated)
+lets you switch between them in one plug-in.
 
 ## Credits
 

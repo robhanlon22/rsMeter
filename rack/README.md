@@ -1,8 +1,9 @@
 # rsMeter for VCV Rack 2
 
-Watch one stereo voice while every channel passes through at its original
-voltage. To inspect a patch without changing its timing, branch a cable to
-the meter and leave **THRU L** and **THRU R** empty.
+The rsMeter module lets you inspect one voice of a polyphonic patch
+while every voice passes through. To keep the original signal path and
+timing, branch a cable to the meter and leave **THRU L** and **THRU R**
+empty.
 
 ## Install the module
 

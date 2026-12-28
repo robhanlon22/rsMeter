@@ -1,9 +1,11 @@
 # rsMeter for VCV Rack 2
 
-Watch one voice while every channel passes through at its original
-voltage. Hold a transient on screen or trigger a fresh sweep at the
-beginning of each phrase.
-The panel follows Rack’s light or dark panel preference.
+The Meter module shows the peak level, slew, and zero crossings of one
+stereo voice in a patch. Every channel passes through at its original
+voltage.
+Use a gate to hold a drum hit on screen or a trigger to start a new sweep
+at the beginning of a phrase. The panel follows Rack’s light or dark
+panel preference.
 
 <!-- patch -->
 
