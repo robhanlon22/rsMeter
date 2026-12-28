@@ -1,9 +1,10 @@
 # Porting Airwindows Meter
 
-A host may send 32 samples, then 512, then 127. At 48 kHz the meter still
-publishes one stereo measurement every 2,048 sample pairs. A repaint never
-advances it. That separation lets the audio callback keep measuring while
-an editor is hidden, resized, or closed.
+rsMeter measures the audio as it arrives. At 48 kHz, it produces
+one stereo measurement every 2,048 sample pairs, even when the host sends
+blocks of 32, 512, and 127 samples in succession. Redrawing the window
+doesn’t advance the measurement. Hiding, resizing, or closing the editor
+leaves the analyzer running.
 
 The reference is Chris Johnson’s
 [Meter 0.6.8 at `abb9b21`](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684).

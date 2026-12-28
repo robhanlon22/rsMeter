@@ -1,9 +1,9 @@
 rsMeter 0
 =========
 
-Use the standalone app to inspect a WAV or live input. Install a plug-in
-to watch a stereo track while it plays. The plug-in passes both channels
-through unchanged.
+rsMeter displays the peaks and changes in a stereo signal. Install the
+plug-in to watch a track while you listen. It leaves the sound unchanged.
+Use the standalone app to measure a WAV or live input silently.
 
 Choose a build
 --------------

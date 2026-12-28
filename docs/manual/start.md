@@ -1,8 +1,9 @@
 # Set up rsMeter
 
-Open a WAV or measure a live input in the standalone app. To watch a mix
-as it plays, [install the plug-in](#install) in your audio host. For a
-modular patch, see [Meter for VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/).
+rsMeter measures stereo audio. To hear your track as you watch the meter,
+[install the plug-in](#install) in your recording software. To inspect a
+WAV file or live input in silence, [run the app](#standalone).
+For a modular patch, use [Meter for VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/).
 
 <!-- downloads -->
 
@@ -25,9 +26,11 @@ to compare the attack with the rest of the note.
 
 Choose **Stop** if a file is running, then **Start input** to measure
 the default device. Allow microphone access if prompted. **Stop** releases
-the device. Both WAV and live input use the first two channels and copy
-a mono signal to both sides. Holding the live display skips the samples
-that arrive while it’s paused.
+the device. If you pause the display, rsMeter skips the live audio that
+arrives until you resume.
+
+The app reads the first two channels of a WAV or live input. If the
+source is mono, both sides of the meter show the same signal.
 
 <h2 id="install">Install a plug-in</h2>
 

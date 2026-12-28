@@ -1,9 +1,10 @@
 # Contributing to rsMeter
 
-Start with the [build tools](README.md#build) and a full clone.
-The Git history contains the original Meter source used by the
-[reference tests](PORTING.md#verification). You can build from a source
-release and run the recorded tests without that history.
+You can test the meter’s readings and score without a recording app or
+an audio device. Start with the [build tools](README.md#build) and a
+full clone. The [reference tests](PORTING.md#verification) read Chris
+Johnson’s Meter source from Git history. You can run the recorded tests
+from a source release without that history.
 
 ```sh
 git clone https://github.com/robhanlon22/rsMeter.git
@@ -209,11 +210,19 @@ Inspect `rack/build/display.png`. To check the controls in Rack, try the
 
 ## Sync with Airwindows
 
-The [Meter sync skill](.agents/skills/airwindows-meter-sync/SKILL.md) checks
-both Chris Johnson’s [Meter](https://github.com/airwindows/Meter) and the
-shared [rsAirwindows](https://github.com/robhanlon22/rsAirwindows) crates.
-You can update either independently. A shared crate update leaves the
-C++ reference and recorded measurements unchanged.
+A change to Chris Johnson’s [Meter](https://github.com/airwindows/Meter)
+can affect the readings or the display. To see which Rust modules to
+check, replace `BASE` and `CANDIDATE` with the last ported Meter commit
+and the proposed Meter commit. Both must be in your local Git history.
+
+```sh
+python3 -B .agents/skills/airwindows-meter-sync/scripts/upstream_delta.py BASE CANDIDATE
+```
+
+You can update the shared [rsAirwindows](https://github.com/robhanlon22/rsAirwindows)
+crates separately. That leaves the C++ reference and recorded measurements
+unchanged. The [sync checklist](.agents/skills/airwindows-meter-sync/SKILL.md)
+covers both kinds of update.
 
 Record changes to the analyzer, score, display, and adapters in the
 [porting notes](PORTING.md). For a behavior change, add a regression test,

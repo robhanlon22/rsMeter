@@ -1,13 +1,16 @@
 # rsMeter
 
-See how bass, peaks and transients move together. Insert the meter on a
-stereo track or mix bus, or open a WAV in the standalone app.
+rsMeter is a stereo meter that shows the peak level of a signal, how
+sharply it changes, and the time between zero crossings. Insert the
+plug-in on a track or a mix bus to watch all three readings as the music
+plays. It leaves the audio unchanged.
 
-## What to look for
+## Follow a drum hit
 
-Loop a passage with a kick and a sustained bass note. Watch the bass
-settle in the top lane. Follow a kick down the same column to see its
-peak and how sharply it starts. Click the plot to hold that moment.
+Play a kick drum over a steady bass note. Find a hit in **Peak** and
+look straight down at **Slew** for the sharp change at the start of
+the hit. Look up at **Zero cross** as the bass rings out. Click the
+plot to freeze the picture while the music keeps playing.
 
 ![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](rsMeter.png)
 
@@ -16,47 +19,57 @@ columns below, the peak rises toward −6 dB while the slew drops.
 
 <h2 id="sweep">Read the sweep</h2>
 
-The cursor advances about every 43 milliseconds. Both channels share a
-column. When the cursor reaches the right edge it overwrites the oldest
-measurements. Widen the editor to see more history.
+The moving cursor draws a column about every 43 milliseconds. Each
+column shows both channels. When the cursor reaches the right edge,
+it starts again on the left and writes over the oldest measurements.
+Widen the window to see a longer stretch of audio.
 
-The trace is dark on light backgrounds and pale on dark backgrounds.
-Read dots in the same column to compare the three measurements.
-Blue marks larger peak dots. For smaller ones, red means the slew
-marker is higher in its lane than the peak marker is in its own.
-The remaining dots are green. Each dot’s height gives its value.
+A column summarizes a short stretch of sound. Its highest peak and
+sharpest change can come from different samples. Solo the drum track
+if another instrument makes the attack hard to pick out.
 
-**Zero cross.** Longer gaps between sign changes land lower. Use the
-frequency marks as a guide for simple tones. Several notes playing
-together can produce the same interval.
+**Zero cross** tracks the longest time the waveform stays on the same
+side of zero in each column. Longer gaps put the dots lower down. The
+frequency scale helps you follow a single tone. In a mix, several notes
+can produce the same gap, so the scale can’t tell you which note is playing.
 
-**Peak.** Each dot marks a channel’s highest absolute sample. Near
-silence, the dots and solid trace disappear. Peaks near full scale leave
-red streaks that rise from the bottom of the lane. Lower the level before
-the meter to see them recede.
+**Peak** shows how far the signal gets from zero in each channel. Near
+silence, the dots and solid trace disappear. Red streaks rise from the
+bottom as the peaks approach full scale. Lower the level going into the
+meter to see them recede.
 
-**Slew.** Larger changes between adjacent samples reach higher. Compare
-the attack of a kick with its tail. Two sounds can reach the same peak
-with very different slew. A sharp transient can put a slew dot above the
-top of its lane.
+**Slew** shows the biggest change from one sample to the next. A drum
+hit and a sustained note can have the same peak, but the drum’s attack
+usually puts its slew dot higher. A very sharp change can put a dot above
+the lane.
+
+Read each dot’s position for its value. The three dots for one channel
+share a color. When the peak dot is large, all three are blue. For
+smaller peak dots, red means the slew dot sits higher in its lane than
+the peak dot does in its own. Otherwise the dots are green. The solid
+trace is dark on a light background and pale on a dark one.
 
 <h2 id="score">How the score works</h2>
 
-Follow the striped cursor across the ribbon at the top. Darker stripes
-show where the dots cluster. The cursor widens as the dots spread more
-evenly across the rows.
+The score summarizes how the three readings move together over a
+passage. It has no loudness units. Use it to compare two passes of the
+same music. A lower number alone can’t tell you which mix sounds better.
 
-The meter flashes when the three moving bars line up. Close alignment
-and an even spread of ribbon dots both tend to lower the score. Quiet
-parts of a fade carry extra weight. The score favors sustained builds:
-increases in the running balance ratio are tracked gradually, while
-decreases are tracked immediately. The displayed score cannot go below 1.
+1. Open the same version of rsMeter for both mixes. Leave the editor open.
+2. Click **Reset** immediately before each pass.
+3. Play the same section for the same length of time. Compare the scores
+   and look for places where the three traces differ.
 
-The score accumulates over time and has no loudness units. A dash means
-the score is undefined or at least 1,000. To compare two mixes, use the
-same version of rsMeter, reset before each pass, and play the same
-passage for the same duration. Keep the editor open throughout both
-passes.
+The striped cursor in the top ribbon shows where the dots cluster.
+Darker stripes mark denser rows. When the dots spread more evenly, the
+cursor widens. The display flashes when the three moving bars line up.
+Closer alignment and a more even spread both tend to lower the score.
+
+Quiet parts of a fade carry extra weight. The meter also gives more
+weight to sustained rises than to brief jumps. The lowest displayed
+score is 1. A dash means the meter can’t calculate a score yet or the
+score is 1,000 or higher. See the [scoring formula](https://github.com/robhanlon22/rsMeter/blob/main/PORTING.md#score-since-020)
+for the exact calculation.
 
 <h2 id="controls">Controls</h2>
 
@@ -71,17 +84,20 @@ of the window. In compact view they replace the scale, keeping the
 trace clear. If your host forwards keys, press Tab or Shift+Tab to
 move between buttons. Press Enter or Space to use the focused button.
 
-If your host reports a stopped playhead past the start, the meter pauses
-automatically. A click reverses that behavior. In the plug-in, the audio
-passes through unchanged.
+When you stop playback partway through a song, the plug-in pauses the
+sweep if your recording software tells it where you stopped. Click the
+plot to reverse that behavior. Double-click to clear the display and
+follow playback again.
 
 ## Differences from Airwindows Meter
 
-The Rust port draws its own GPUI editor. Resizing changes the visible
-history and keeps the score intact. Closing and reopening the editor
-rebuilds the score from up to about 220 seconds of retained measurements.
-After a longer pass, the score can change when you reopen the editor.
-The right bass marker uses the right channel’s peak for both dimensions.
+Resizing changes how much history you see and keeps the score intact.
+Closing and reopening the editor rebuilds the score from up to about
+220 seconds of retained measurements. If you measure a longer passage,
+the score can change when you reopen the editor.
+
+The right channel’s **Zero cross** marker uses the right channel’s
+peak for both its width and its height.
 
 Chris’s Meter and rsMeter have separate plug-in IDs. You can install
 both and compare them on the same track.
