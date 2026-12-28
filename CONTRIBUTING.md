@@ -191,20 +191,13 @@ GNU Make, a C++17 compiler, jq, rsync, and zstd. On Linux, install the
 audio and display libraries listed in the
 [Rack setup action](https://github.com/robhanlon22/rsAirwindows/blob/main/.github/actions/setup-rack/action.yml).
 
-Set `RACK_DIR` to the extracted SDK folder containing `plugin.mk`. For
-example, with the SDK in `~/Rack-SDK`, run the following commands.
+Use the [Rack build commands](rack/README.md#build) to set `RACK_DIR`
+and create the `.vcvplugin` in `dist/`. Before verifying the panel, set
+`RACK_DISPLAY_FONT` to the path of a local TrueType font. The verifier
+checks the package against the staged files and runs the
+[SDK host](validation/rack.cpp). On headless Linux, run
+`xvfb-run -a cargo xtask verify rack`.
 
-```sh
-export RACK_DIR="$HOME/Rack-SDK"
-cargo xtask package rack
-cargo xtask verify rack
-```
-
-`package rack` writes a `.vcvplugin` to `dist/`. `verify rack` checks
-that the package matches the staged files and runs
-the [SDK host](validation/rack.cpp). To test the panel, set
-`RACK_DISPLAY_FONT` to the path of a local TrueType font before verifying.
-On headless Linux use `xvfb-run -a cargo xtask verify rack`.
 Inspect `rack/build/display.png`. To check the controls in Rack, try the
 [example patch](docs/manual/rack.md#polyphony).
 
