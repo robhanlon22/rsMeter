@@ -5,26 +5,39 @@ For a numbered build, use the `rsMeter-N.tar.gz` source file on the
 [build locally](README.md#build). The earlier 0.x entries use the version
 numbers from those checkouts.
 
-## Unreleased
+## [v130](https://github.com/robhanlon22/rsMeter/releases/tag/v130) — 2026-12-28
 
-- AUv2 accepts input callbacks and connections on global or input scope.
-  On smaller displays the editor opens with room for the host and
-  remembers the size you choose.
+- The [guide](https://robhanlon22.github.io/rsAirwindows/meter/) follows
+  a drum hit across Zero cross, Peak, and Slew and shows how to compare
+  two mixes. The measurements and scoring are unchanged.
 
-- The plot follows the window appearance, even on Hold. The score and
-  buttons move beside or below the signal. At compact sizes they replace
-  the scale. Press Tab to reach Hold and Reset, then Enter or Space to
-  activate the button.
-- Pass `Paper::Light` or `Paper::Dark` before the draw callback in
-  [`Sweep::paint`](plot/src/lib.rs). The appearance changes the inks
-  without changing the measured values.
+## [v129](https://github.com/robhanlon22/rsMeter/releases/tag/v129) — 2026-12-27
 
-- Port [Meter 0.6.8](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684):
-  limit increases in rising progress, remove the contribution cap, and
-  calculate the score using the current window. The minimum displayed
-  score is 1. Compare mixes with the same build.
-- Stereo measurements, audio pass-through, and plug-in identities remain
-  unchanged.
+- On smaller displays the AUv2 editor opens with room for the host and
+  remembers the size you choose. AUv2 accepts input callbacks and
+  connections on global or input scope.
+
+## [v128](https://github.com/robhanlon22/rsMeter/releases/tag/v128) — 2026-12-27
+
+- The plot follows the window appearance, even on **Hold**. The score
+  and buttons move beside or below the signal. At compact sizes they
+  replace the scale. Press Tab to reach **Hold** and **Reset**, then
+  Enter or Space to activate the button.
+- In a Rust view, pass `Paper::Light` or `Paper::Dark` before the draw
+  callback in [`Sweep::paint`](plot/src/lib.rs). Changing appearance
+  preserves the measured values.
+
+## [v124](https://github.com/robhanlon22/rsMeter/releases/tag/v124) — 2026-12-26
+
+- If you compare mixes by score, use the same build for both. With
+  [Meter 0.6.8](https://github.com/airwindows/Meter/tree/abb9b21bc19a64fbe10612266fec32a0e0507684),
+  the [score](PORTING.md#score-since-020) includes the current
+  measurement window. The meter counts how often the running balance
+  rises or holds steady. It now limits increases for that count and
+  uses the uncapped balance to calculate the score. The lowest
+  displayed score is 1.
+- Stereo measurements, audio pass-through, and plug-in identities
+  remain unchanged.
 
 ## [v122](https://github.com/robhanlon22/rsMeter/releases/tag/v122) — 2026-12-26
 
