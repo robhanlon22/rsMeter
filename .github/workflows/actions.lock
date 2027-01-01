@@ -9,7 +9,7 @@ workflows:
     '.github/workflows/macos.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'robhanlon22/rsairwindows@v682'
+        - 'robhanlon22/rsairwindows@v693'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/rust.yml':
         - 'actions/checkout@v7.0.1'
@@ -18,8 +18,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'actions/upload-pages-artifact@v5.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
-        - 'robhanlon22/rsairwindows@v682'
-        - 'robhanlon22/rsairwindowsdocs@v7'
+        - 'robhanlon22/rsairwindows@v693'
+        - 'robhanlon22/rsairwindowsdocs@v18'
         - 'swatinem/rust-cache@v2.9.3'
 dependencies:
     'actions/checkout@v7.0.1':
@@ -64,14 +64,14 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'robhanlon22/rsairwindows@v682':
-        ref: 'v682'
-        commit: 'sha1-f759d7e1e5393fc89c1529491565da5ebaeb3655'
+    'robhanlon22/rsairwindows@v693':
+        ref: 'v693'
+        commit: 'sha1-d4ae1b4c5171d479419a2055ab4f54b5983ccbc4'
         owner_id: 69870
         repo_id: 1496817762
-    'robhanlon22/rsairwindowsdocs@v7':
-        ref: 'v7'
-        commit: 'sha1-8df0bf6b71f109730f59734bd4543f9c4169ac1b'
+    'robhanlon22/rsairwindowsdocs@v18':
+        ref: 'v18'
+        commit: 'sha1-00e2568d1e5e10392902ef26f427c7d6cbe8274c'
         owner_id: 69870
         repo_id: 1512305024
     'swatinem/rust-cache@v2.9.3':
