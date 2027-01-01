@@ -22,7 +22,7 @@ env:
 
 jobs:
   scope:
-    uses: robhanlon22/rsAirwindows/.github/workflows/changes.yml@v682
+    uses: robhanlon22/rsAirwindows/.github/workflows/changes.yml@v693
 
   desktop:
     needs: scope
@@ -70,7 +70,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: robhanlon22/rsAirwindows/.github/actions/setup-rack@v682
+      - uses: robhanlon22/rsAirwindows/.github/actions/setup-rack@v693
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: rack
