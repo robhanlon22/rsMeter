@@ -43,7 +43,7 @@ Run `cargo xtask package` or [build one format](CONTRIBUTING.md#build-a-format).
 Install according to [INSTALL.txt](INSTALL.txt). Vendor **rsAirwindows**, name **rsMeter**.
 
 - [i686](CONTRIBUTING.md#32-bit-hosts): Windows and Linux 32-bit x86 hosts.
-- [VCV Rack 2](rack/README.md): separate Apple silicon and x86-64 Linux build.
+- [VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/): separate Apple silicon and x86-64 Linux build; see [build instructions](rack/README.md).
 
 ## Verify and contribute
 
