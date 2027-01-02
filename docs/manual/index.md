@@ -1,35 +1,14 @@
 # rsMeter
 
-rsMeter is a stereo meter that shows the peak level of a signal, how
-sharply it changes, and the time between zero crossings. Insert the
-plug-in on a track or a mix bus to watch all three readings as the music
-plays. It leaves the audio unchanged.
-
-## Follow a drum hit
-
-Play a kick drum over a steady bass note. Once you see two hits in
-**Peak**, click the plot to freeze the sweep while the music keeps
-playing.
-
-Look straight down from each hit to **Slew**. Even when the peaks
-match, the higher slew dot marks the sharper change. Between hits,
-look up at **Zero cross** to follow the bass.
+Stereo peak, slew and zero-crossing interval meter. No modification of the input signal.
 
 ![Four falling Zero cross traces line up with rising peaks below a blue ribbon and its striped cursor](rsMeter.png)
 
-Follow the solid trace down toward 100 Hz in **Zero cross**. In the same
-columns below, the peak rises toward −6 dB while the slew drops.
+Zero-crossing intervals, peak amplitudes and slew on a common time axis.
 
 <h2 id="sweep">Read the sweep</h2>
 
-The moving cursor draws a column about every 43 milliseconds. Each
-column shows both channels. When the cursor reaches the right edge,
-it starts again on the left and writes over the oldest measurements.
-Widen the window to see a longer stretch of audio.
-
-A column summarizes a short stretch of sound. Its highest peak and
-sharpest change can come from different samples. Solo the drum track
-if another instrument makes the attack hard to pick out.
+Each column aggregates a measurement window for both channels (approximately 43 ms at 48 kHz). The sweep overwrites its oldest columns. Peak and slew maxima need not occur at the same sample.
 
 **Zero cross** tracks the longest time the waveform stays on the same
 side of zero in each column. Longer gaps put the dots lower down. The
@@ -52,14 +31,7 @@ trace is dark on a light background and pale on a dark one.
 
 <h2 id="score">How the score works</h2>
 
-The score summarizes how the three readings move together over a
-passage. It has no loudness units. Use it to compare two passes of the
-same music. A lower number alone can’t tell you which mix sounds better.
-
-1. Open the same version of rsMeter for both mixes. Leave the editor open.
-2. Click **Reset** immediately before each pass.
-3. Play the same section for the same length of time. Compare the scores
-   and look for places where the three traces differ.
+The score measures correlation and distribution across the three readings, not loudness. Compare identical passages from the same version, resetting the meter before each pass.
 
 The striped cursor in the top ribbon shows where the dots cluster.
 Darker stripes mark denser rows. When the dots spread more evenly, the
@@ -80,15 +52,7 @@ for the exact calculation.
 | **Reset** | Click the button or double-click the plot. | Clear the sweep and score. Follow the host transport again. |
 | Window size | Resize the window. | Change the history span. Small windows show a compact score. |
 
-Look for the score and buttons below the scale or along the bottom
-of the window. In compact view they replace the scale, keeping the
-trace clear. If your host forwards keys, press Tab or Shift+Tab to
-move between buttons. Press Enter or Space to use the focused button.
-
-When you stop playback partway through a song, the plug-in pauses the
-sweep if your recording software tells it where you stopped. Click the
-plot to reverse that behavior. Double-click to clear the display and
-follow playback again.
+Tab / Shift+Tab moves focus; Enter / Space activates the focused button when the host forwards keys. The sweep follows host transport where available. Click the plot to override hold/resume; double-click resets and resumes transport following.
 
 ## Differences from Airwindows Meter
 

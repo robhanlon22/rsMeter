@@ -1,19 +1,7 @@
 # rsMeter
 
-rsMeter is a stereo audio meter for comparing the level and attack of
-sounds in a mix. Three traces share a timeline so you can see why two
-drum hits with the same peak level can sound different. **Peak** shows
-how high the signal reaches, **Slew** shows how abruptly it changes,
-and **Zero cross** shows how long it stays on one side of zero.
-
-Use the plug-in to watch a track or a whole mix while you listen.
-It passes both channels through unchanged and adds no delay. The
-standalone app measures a WAV file or live input silently. In VCV Rack 2,
-you can follow one voice of a chord while all the voices pass through.
-
-This is an experimental, independent Rust port of Chris Johnson’s
-[Airwindows Meter](https://github.com/airwindows/Meter).
-[Support Chris on Patreon](https://www.patreon.com/airwindows).
+Independent Rust port of Chris Johnson’s [Airwindows Meter](https://github.com/airwindows/Meter).
+Stereo peak, slew and longest zero-crossing interval measurements with a scrolling history and Meter’s original scoring system. Plug-ins pass audio through unchanged with no latency; the standalone app analyzes WAV files or live input without audio output. The VCV Rack module measures a selected stereo voice.
 
 [Manual](https://robhanlon22.github.io/rsAirwindows/meter/) ·
 [Get started](https://robhanlon22.github.io/rsAirwindows/meter/start/) ·
@@ -41,32 +29,21 @@ Install [rustup](https://rustup.rs/) and the tools for your platform.
 | Windows | Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK | CLAP, VST3 |
 | Linux | C++ compiler and [Linux build dependencies](CONTRIBUTING.md#linux-build-dependencies) | CLAP, VST3, LV2 |
 
-From the folder containing `Cargo.toml`, build the standalone app or
-skip to the [plug-in build](#install-a-plug-in).
+From the workspace root:
 
 ```sh
 cargo xtask package app
 ```
 
-Open `dist/rsMeter.app` on macOS,
-`dist/rsMeter.exe` on Windows, or
-`dist/rsMeter` on Linux. The [meter guide](https://robhanlon22.github.io/rsAirwindows/meter/)
-explains the traces, the cursor, and the score.
+Standalone app in `dist/`; see the [measurement reference](https://robhanlon22.github.io/rsAirwindows/meter/).
 
 ## Install a plug-in
 
-Run `cargo xtask package` to build the app and all desktop plug-ins for
-your platform, or [build one format](CONTRIBUTING.md#build-a-format).
-Copy the files listed in [INSTALL.txt](INSTALL.txt), then rescan for
-**rsMeter** under **rsAirwindows**.
+Run `cargo xtask package` or [build one format](CONTRIBUTING.md#build-a-format).
+Install according to [INSTALL.txt](INSTALL.txt). Vendor **rsAirwindows**, name **rsMeter**.
 
-For a **32-bit x86 host** on Windows or Linux, use the
-[i686 build](CONTRIBUTING.md#32-bit-hosts). Match the host’s architecture,
-regardless of the audio sample format.
-
-For [VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/)
-on Apple silicon or x86-64 Linux, [build the Rack package](rack/README.md)
-separately.
+- [i686](CONTRIBUTING.md#32-bit-hosts): Windows and Linux 32-bit x86 hosts.
+- [VCV Rack 2](rack/README.md): separate Apple silicon and x86-64 Linux build.
 
 ## Verify and contribute
 
@@ -74,15 +51,11 @@ The [Rust analyzer](meter/) has no runtime dependencies. See the
 [porting notes](PORTING.md) for timing, scoring, and comparisons with
 Chris’s C++, and [Contributing](CONTRIBUTING.md) for tests and host checks.
 
-[rsAirwindows](https://github.com/robhanlon22/rsAirwindows) provides
-individual effects for shaping the sound. [Consolidated](https://github.com/robhanlon22/rsAirwindowsConsolidated)
-lets you switch between them in one plug-in.
-
 ## Credits
 
 Chris Johnson designed Meter and its scoring system.
 
-[Airwindows](https://www.airwindows.com/) ·
+[Airwindows](https://www.airwindows.com/) · [Patreon](https://www.patreon.com/airwindows) ·
 [YouTube](https://www.youtube.com/user/airwindows) ·
 [Bluesky](https://bsky.app/profile/airwindows.com) ·
 [GitHub](https://github.com/airwindows) ·

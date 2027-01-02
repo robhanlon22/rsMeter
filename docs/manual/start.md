@@ -1,9 +1,6 @@
 # Set up rsMeter
 
-rsMeter measures stereo audio. To hear your track as you watch the meter,
-[install the plug-in](#install) in your recording software. To inspect a
-WAV file or live input in silence, [run the app](#standalone).
-For a modular patch, use [Meter for VCV Rack 2](https://robhanlon22.github.io/rsAirwindows/meter/rack/).
+Standalone WAV and live input analyzer; plug-in with unchanged audio pass-through; [VCV Rack module](https://robhanlon22.github.io/rsAirwindows/meter/rack/).
 
 <!-- downloads -->
 
@@ -18,9 +15,7 @@ For a modular patch, use [Meter for VCV Rack 2](https://robhanlon22.github.io/rs
    to resume from the same sample. Press <kbd>R</kbd> to clear the
    trace and score.
 
-At **Finished**, the last sweep stays visible. Reopen the file to measure
-it from the beginning. Use the [three lanes](https://robhanlon22.github.io/rsAirwindows/meter/#sweep)
-to compare the attack with the rest of the note.
+At **Finished**, the final sweep remains visible; reopen the WAV to restart.
 
 ### Measure live input
 

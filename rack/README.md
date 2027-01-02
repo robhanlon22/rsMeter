@@ -1,9 +1,6 @@
 # rsMeter for VCV Rack 2
 
-**rsAirwindows → Meter** lets you watch one voice of a chord while
-every voice passes through at its original voltage. The meter treats
-±5 V as full scale. To keep the timing of the original path, branch a
-cable to the meter and leave **THRU L** and **THRU R** empty.
+VCV Rack 2 meter for a selected stereo voice, with unchanged pass-through of all channels. ±5 V is full scale. Parallel monitoring (THRU disconnected) avoids Rack's additional cable delay.
 
 ## Build
 
